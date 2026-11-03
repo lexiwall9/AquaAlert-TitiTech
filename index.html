@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <!-- La raíz carga la aplicación SPA; /css define el sistema visual, /js separa MVC y /assets conserva las referencias. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AquaAlert Titicaca: análisis histórico de calidad del agua con datos ANA0003029.">
+  <meta name="theme-color" content="#0b1d31">
+  <title>AquaAlert Titicaca</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+  <div id="app" class="app-shell" aria-live="polite"></div>
+  <noscript>Activa JavaScript para utilizar el panel de monitoreo AquaAlert.</noscript>
+
+  <script src="assets/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
