@@ -51,7 +51,13 @@ export class AppController {
     if (!actionTarget) return;
     const action = actionTarget.dataset.action;
     if (action === 'toggle-menu') this.model.toggleMobileMenu();
-    else if (action === 'scenario') this.model.setScenario(actionTarget.value);
+    else if (action === 'add-rule') {
+      const selected = selector => this.appView.root.querySelector(selector)?.value;
+      const ok=this.model.addRule({stationId:selected('[data-action="rule-station"]'),parameter:selected('[data-action="rule-parameter"]'),operator:selected('[data-action="rule-operator"]'),threshold:selected('[data-action="rule-threshold"]')});
+      this.appView.showToast(ok?'Regla agregada y aplicada al escenario actual.':'No hay un valor ANA disponible para ese parámetro en el punto seleccionado.',ok?'success':'error');
+    }
+    else if (action === 'remove-rule') this.model.removeRule(actionTarget.dataset.id);
+    else if (action === 'select-rule-station') this.model.setState({ selectedRuleStation:actionTarget.dataset.id });
     else if (action === 'open-references') this.model.toggleReferences(true);
     else if (action === 'close-references' && (event.target === actionTarget || actionTarget.matches('button'))) this.model.toggleReferences(false);
     else if (action === 'export-data') this.exportData(actionTarget.dataset.station);
@@ -73,6 +79,8 @@ export class AppController {
   }
 
   handleChange(event) {
+    if (event.target.matches('[data-action="scenario"]')) { this.model.setScenario(event.target.value); return; }
+    if (event.target.matches('[data-action="rule-station"]')) { this.model.setState({ selectedRuleStation:event.target.value }); return; }
     if (event.target.matches('[data-action="station-filter"]')) this.model.setState({ stationFilter:event.target.value });
     else if (event.target.matches('[data-action="historical-dataset"]')) this.model.setHistoricalDataset(event.target.value);
     else if (event.target.matches('[data-action="historical-parameter"]')) this.model.setHistoricalParameter(event.target.value);
@@ -84,7 +92,7 @@ export class AppController {
     if (!window.L) return;
     if (document.querySelector('#dashboard-map')) this.createMap('dashboard-map', [-15.95,-69.68], 9, true);
     if (document.querySelector('#main-map')) this.createMap('main-map', [-15.75,-69.55], 9, true);
-    if (document.querySelector('#zones-map')) this.createMap('zones-map', [-15.82,-69.75], 9, true, true);
+    if (document.querySelector('#zones-map')) this.createMap('zones-map', [-15.82,-69.75], 9, true, false);
   }
 
   createMap(id, center, zoom, interactive, criticalOnly=false) {
@@ -100,16 +108,11 @@ export class AppController {
       maxBounds:punoBounds,
       maxBoundsViscosity:1
     }).setView(center, zoom);
-    const localMapBounds = L.latLngBounds([[-17.644022,-71.015625],[-14.604847,-68.203125]]);
-    L.imageOverlay('assets/map/puno-titicaca-z10.png', localMapBounds, {
-      opacity:1,
-      interactive:false,
-      attribution:'&copy; OpenStreetMap contributors · mapa local Puno/Titicaca'
-    }).addTo(map);
+    L.tileLayer('assets/map/tiles/{z}/{x}/{y}.png', { minZoom:7, maxZoom:10, maxNativeZoom:10, attribution:'&copy; OpenStreetMap contributors · mapa local Puno/Titicaca', bounds:punoBounds, noWrap:true }).addTo(map);
     const stations = criticalOnly ? this.model.stations.filter(s=>s.status==='critical') : this.model.stations;
     stations.forEach(station => {
       const color = station.status==='critical'?'#c72026':station.status==='regular'?'#168bc0':'#007c72';
-      const icon = L.divIcon({ className:'aqua-marker-wrap', html:`<button class="aqua-marker" style="--marker:${color}" title="${station.name}">${station.code}</button>`, iconSize:[40,40], iconAnchor:[20,20] });
+      const icon = L.divIcon({ className:'aqua-marker-wrap', html:`<button class="aqua-marker" data-action="select-rule-station" data-id="${station.id}" style="--marker:${color}" title="${station.name} · ICA ${station.ica}">${station.code}</button>`, iconSize:[40,40], iconAnchor:[20,20] });
       const marker = L.marker([station.lat,station.lng], { icon }).addTo(map).bindPopup(`<strong>${station.code}</strong><br>${station.name}<br>Índice operativo: ${station.ica}/100<br>${station.period}`);
       marker.on('click', () => { if (id === 'main-map') this.model.selectStation(station.id); });
       if (criticalOnly && station.status === 'critical') L.circle([station.lat,station.lng], { radius:2200, color:'#c72026', fillColor:'#e74348', fillOpacity:.16, weight:2 }).addTo(map);

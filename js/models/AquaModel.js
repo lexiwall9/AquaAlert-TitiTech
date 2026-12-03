@@ -7,7 +7,7 @@ export class AquaModel {
       route:'dashboard', query:'', stationFilter:'all', incidentFilter:'all',
       selectedStation:'', notifications:0, referenceOpen:false, mobileMenuOpen:false,
       historicalDataset:'all', historicalParameter:'all', historicalStatus:'all',
-      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1
+      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', customRules:[]
     };
     this.database = new AquaDatabase();
     this.historicalMetadata = null;
@@ -126,6 +126,27 @@ export class AquaModel {
     this.notify();
   }
 
+  addRule({ stationId, parameter, operator, threshold }) {
+    const station=this.stations.find(item=>item.id===stationId);
+    const definitions={ph:{label:'pH',unit:'',value:station?.ph},oxygen:{label:'Oxígeno disuelto',unit:'mg/L',value:station?.oxygen},dbo:{label:'DBO5',unit:'mg/L',value:station?.dbo},phosphorus:{label:'Fosfato',unit:'mg/L',value:station?.phosphorus},nitrate:{label:'Nitrato',unit:'mg/L',value:station?.nitrate},turbidity:{label:'Turbiedad',unit:'NTU',value:station?.turbidity},temp:{label:'Temperatura',unit:'°C',value:station?.temp},conductivity:{label:'Conductividad',unit:'µS/cm',value:station?.conductivity}};
+    const definition=definitions[parameter], limit=Number(threshold);
+    if (!station || !definition || !Number.isFinite(definition.value) || !Number.isFinite(limit) || !['gt','lt'].includes(operator)) return false;
+    this.state.customRules=[...this.state.customRules,{id:`CUSTOM-${Date.now()}`,stationId,stationCode:station.code,stationName:station.name,parameter,label:definition.label,unit:definition.unit,operator,threshold:limit}];
+    this.buildAlerts();
+    this.refreshPriorities();
+    this.notify();
+    return true;
+  }
+
+  removeRule(id) { this.state.customRules=this.state.customRules.filter(rule=>rule.id!==id); this.buildAlerts(); this.refreshPriorities(); this.notify(); }
+
+  refreshPriorities() {
+    const criticalIds=new Set(this.alerts.filter(alert=>alert.level==='critical').map(alert=>alert.station));
+    this.stations=this.stations.map(station=>({ ...station, status:criticalIds.has(station.id)?'critical':station.ica<50?'critical':station.ica<75?'regular':'good' }));
+    this.analysis.statusCounts=this.stations.reduce((c,s)=>({ ...c,[s.status]:c[s.status]+1 }),{good:0,regular:0,critical:0});
+    this.buildCriticalZones();
+  }
+
   applyScenario() {
     if (!this.realStations.length) return;
     const factor = this.state.scenario === 'improvement' ? 0.55 : this.state.scenario === 'worst' ? 1.7 : 1;
@@ -140,6 +161,9 @@ export class AquaModel {
       return station;
     });
     this.buildMetrics(); this.buildAlerts(); this.buildCriticalZones();
+    const ruleCritical=new Set(this.alerts.filter(alert=>alert.level==='critical').map(alert=>alert.station));
+    this.stations=this.stations.map(station=>ruleCritical.has(station.id)?{...station,status:'critical'}:station);
+    this.buildCriticalZones();
     this.analysis.statusCounts = this.stations.reduce((c,s)=>({ ...c,[s.status]:c[s.status]+1 }),{good:0,regular:0,critical:0});
     this.analysis.averageIca = Number(this.average(this.stations.map(s=>s.ica)).toFixed(1));
     this.analysis.series = { temperature:this.stations.map(s=>s.temp).filter(Number.isFinite), ph:this.stations.map(s=>s.ph).filter(Number.isFinite), oxygen:this.stations.map(s=>s.oxygen).filter(Number.isFinite), dbo:this.stations.map(s=>s.dbo).filter(Number.isFinite) };
@@ -181,6 +205,12 @@ export class AquaModel {
         threshold:rule.threshold, campaign:station.campaign
       });
     }));
+    this.state.customRules.forEach(rule=>{
+      const station=this.stations.find(item=>item.id===rule.stationId); if(!station)return;
+      const value=station[rule.parameter]; if(!Number.isFinite(value))return;
+      const triggered=rule.operator==='gt'?value>rule.threshold:value<rule.threshold; if(!triggered)return;
+      alerts.push({id:rule.id,level:'critical',title:`Regla personalizada: ${rule.label}`,detail:`${rule.label}: ${this.formatNumber(value,4)} ${rule.unit} ${rule.operator==='gt'?'>':'<'} ${this.formatNumber(rule.threshold,4)} ${rule.unit}`,time:station.period,status:'Regla personalizada',station:station.id,stationCode:station.code,location:station.name,parameter:rule.parameter,value,unit:rule.unit,threshold:`${rule.operator==='gt'?'>':'<'} ${rule.threshold} ${rule.unit}`,campaign:station.campaign});
+    });
     const order = { critical:0, warning:1, info:2 };
     this.alerts = alerts.sort((a,b) => order[a.level] - order[b.level] || a.stationCode.localeCompare(b.stationCode, undefined, { numeric:true }));
   }

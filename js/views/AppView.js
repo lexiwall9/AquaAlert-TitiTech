@@ -21,6 +21,7 @@ export class AppView {
           ${this.navItem('alerts','♢','Hallazgos',state.route,state.notifications ? String(state.notifications) : '')}
           ${this.navItem('zones','△','Puntos prioritarios',state.route,String(model.criticalZones.length || ''))}
         </nav>
+        <section class="sidebar-scenario"><strong>ESCENARIOS DE VISUALIZACIÓN</strong><label><input type="radio" name="scenario-mode" data-action="scenario" value="real" ${state.scenario==='real'?'checked':''}> Datos reales ANA</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="improvement" ${state.scenario==='improvement'?'checked':''}> Mejora</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="worst" ${state.scenario==='worst'?'checked':''}> Peor caso</label><small>${state.scenario==='real'?'Modo real activo':`Simulación activa · ${model.stations.length} puntos`}</small></section>
         <div class="sidebar-spacer"></div>
         <section class="bio-card">
           <strong>◒ COMPROMISO BIÓSFERA</strong>
@@ -35,7 +36,6 @@ export class AppView {
           <div class="network-pill"><i></i><strong>Base histórica: ${model.stations.length} puntos<br>ANA0003029</strong></div>
           <div class="sync-info">▣ <span>Campaña analizada:<br>${model.analysis.period || 'cargando…'}</span></div>
           <label class="global-search"><span>⌕</span><input type="search" value="${this.escape(state.query)}" placeholder="Buscar estación o parámetro..." aria-label="Buscar datos históricos"></label>
-          <label class="scenario-control">Modo<select data-action="scenario" aria-label="Modo de datos"><option value="real" ${state.scenario==='real'?'selected':''}>Datos reales</option><option value="improvement" ${state.scenario==='improvement'?'selected':''}>Mejora simulada</option><option value="worst" ${state.scenario==='worst'?'selected':''}>Peor caso simulado</option></select></label>
           <button class="monitor-button" data-action="open-references" title="Abrir referencias visuales"><span class="bell">♧<i></i></span><span><strong>Equipo de monitoreo</strong><small>Operador Hidrólogo</small></span><b>⌾</b></button>
         </header>
         <main class="main-content" tabindex="-1">${state.scenario==='real'?'':`<div class="simulation-banner" role="status"><strong>SIMULACIÓN · ${state.scenario==='worst'?'PEOR CASO':'MEJORA'}</strong> Valores hipotéticos calculados sobre una copia de ANA0003029. Los datos reales siguen intactos y vuelven al seleccionar “Datos reales”.</div>`}${pageHtml}</main>
