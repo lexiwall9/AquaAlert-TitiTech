@@ -6,6 +6,7 @@ import { AquaDatabase } from '../js/data/AquaDatabase.js';
 import { getChartData } from '../js/views/StatisticsView.js';
 import { formatLiveNumber, sourceDate } from '../js/data/Formatting.js';
 import { loadLiveData, loadSatellite } from '../js/data/RemoteData.js';
+import { googleMapsUrl } from '../js/MapConfig.js';
 import { createRequire } from 'node:module';
 const require=createRequire(import.meta.url);
 const liveApi=require('../api/live-data.js');
@@ -71,6 +72,14 @@ test('Database: blocked persistence and offline cached readings remain usable',a
 test('Current data: null is missing, and Lima timestamps are independent of the browser zone',()=>{
   assert.equal(formatLiveNumber(null),'—');assert.equal(formatLiveNumber(undefined),'—');assert.equal(formatLiveNumber(0),'0');
   assert.equal(sourceDate('2026-12-03T10:00').toISOString(),'2026-12-03T15:00:00.000Z');
+});
+test('Google Maps link keeps the selected location, opens satellite and bounds its zoom',()=>{
+  const url=new URL(googleMapsUrl(-15.8402,-70.0219,30));
+  assert.equal(url.origin,'https://www.google.com');
+  assert.equal(url.searchParams.get('center'),'-15.840200,-70.021900');
+  assert.equal(url.searchParams.get('zoom'),'21');
+  assert.equal(url.searchParams.get('basemap'),'satellite');
+  assert.equal(url.searchParams.has('key'),false);
 });
 test('Remote resources: concurrent requests deduplicate, successful results cache, refresh bypasses cache',async()=>{
   const original=globalThis.fetch;let requests=0;

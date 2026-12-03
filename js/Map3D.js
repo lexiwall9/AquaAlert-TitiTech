@@ -1,4 +1,5 @@
 // The WebGL renderer and local DEM are loaded only after the user selects 3D.
+import { MAX_MAP_ZOOM, MAX_3D_ZOOM, STREET_MIN_ZOOM, STREET_NATIVE_ZOOM, STREET_TILES, BUILDING_TILES, OSM_ATTRIBUTION } from './MapConfig.js';
 let library;
 export function loadMapLibre(){
   if(library)return library;
@@ -31,27 +32,34 @@ export class Map3D {
     gl.setWorkerCount(1);
     try{
       this.map=new gl.Map({
-        container:this.container,center:[center.lng,center.lat],zoom:Math.min(9,host.map.getZoom()-1),
-        minZoom:7,maxZoom:9,maxPitch:55,pitch:45,bearing:-15,
+        container:this.container,center:[center.lng,center.lat],zoom:Math.min(MAX_3D_ZOOM,host.map.getZoom()-1),
+        minZoom:7,maxZoom:MAX_3D_ZOOM,maxPitch:65,pitch:45,bearing:-15,
         maxBounds:[[-71.0,-18.0],[-68.0,-14.2]],renderWorldCopies:false,
         maxTileCacheSize:64,pixelRatio:Math.min(window.devicePixelRatio||1,1.5),
         attributionControl:false,
         style:{version:8,sources:{
-          region:{type:'raster',tiles:[asset('assets/map/tiles/{z}/{x}/{y}.png')],tileSize:256,minzoom:7,maxzoom:7,bounds:bbox(regionBounds),attribution:'© OpenStreetMap contributors'},
+          region:{type:'raster',tiles:[asset('assets/map/tiles/{z}/{x}/{y}.png')],tileSize:256,minzoom:7,maxzoom:7,bounds:bbox(regionBounds),attribution:OSM_ATTRIBUTION},
           lake:{type:'raster',tiles:[asset('assets/map/tiles/{z}/{x}/{y}.png')],tileSize:256,minzoom:7,maxzoom:10,bounds:bbox(detailBounds)},
+          streets:{type:'raster',tiles:[STREET_TILES],tileSize:256,minzoom:STREET_MIN_ZOOM,maxzoom:STREET_NATIVE_ZOOM,bounds:bbox(regionBounds),attribution:OSM_ATTRIBUTION},
           terrain:{type:'raster-dem',tiles:[asset('assets/map/terrain/{z}/{x}/{y}.png')],tileSize:256,minzoom:7,maxzoom:7,bounds:bbox(regionBounds),encoding:'terrarium',attribution:'Relieve: Mapzen · USGS / NOAA'}
         },layers:[
           {id:'background',type:'background',paint:{'background-color':'#dcebf0'}},
           {id:'region',type:'raster',source:'region',paint:{'raster-fade-duration':0}},
           {id:'lake',type:'raster',source:'lake',paint:{'raster-fade-duration':0}},
+          {id:'streets',type:'raster',source:'streets',minzoom:STREET_MIN_ZOOM-1,paint:{'raster-fade-duration':0}},
           {id:'hillshade',type:'hillshade',source:'terrain',paint:{'hillshade-exaggeration':0.25}}
         ],terrain:{source:'terrain',exaggeration:1}}
       });
     }catch(error){this.container.remove();throw error;}
     this.map.addControl(new gl.NavigationControl({visualizePitch:true}),'top-left');
     this.map.addControl(new gl.AttributionControl({compact:true}),'bottom-right');
-    this.map.on('load',()=>{this.loaded=true;this.syncMarkers();this.syncImage();this.showHelp();});
-    this.map.on('error',()=>this.host.showModeStatus('No se pudo cargar parte del relieve. Puedes volver a 2D.'));
+    this.map.on('load',()=>{this.loaded=true;this.syncMarkers();this.syncImage();this.updateDetail();this.showHelp();});
+    this.map.on('moveend',()=>{this.updateDetail();this.host.refreshGoogleLink();});
+    this.map.on('error',event=>{
+      if(['streets','buildings'].includes(event.sourceId)){
+        this.detailFailed=true;this.updateHint();
+      }else this.host.showModeStatus('No se pudo cargar parte del mapa. Puedes volver a 2D.');
+    });
     this.map.on('webglcontextlost',()=>{
       this.host.setMode('2d');this.host.showModeStatus('El navegador interrumpió la vista 3D. El mapa 2D sigue disponible.');
       this.dispose();this.host.terrainView=null;
@@ -60,11 +68,29 @@ export class Map3D {
     this.hint.textContent='Rueda: zoom · arrastrar: mover · clic derecho y arrastrar: girar e inclinar. Relieve regional; no muestra la profundidad del lago.';
     this.container.append(this.hint);
   }
+  updateDetail(){
+    if(!this.loaded)return;
+    if(this.map.getZoom()>=14&&!this.map.getSource('buildings')){
+      this.map.addSource('buildings',{type:'vector',url:BUILDING_TILES,attribution:'<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a>'});
+      this.map.addLayer({id:'buildings-3d',type:'fill-extrusion',source:'buildings','source-layer':'building',minzoom:14,
+        filter:['!=',['get','hide_3d'],true],
+        paint:{'fill-extrusion-color':'#d5c7ae','fill-extrusion-height':['coalesce',['get','render_height'],0],
+          'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':0.92}
+      });
+    }
+    this.updateHint();
+  }
+  updateHint(){
+    if(!this.hint||!this.map)return;
+    this.hint.textContent=this.detailFailed&&this.map.getZoom()>=10?'Parte del detalle en línea no está disponible; la base local permanece.':this.map.getZoom()>=14?
+      'Edificios OpenStreetMap · cobertura y alturas orientativas. Google ↗ abre la vista satélite en otra pestaña.':
+      'Rueda: zoom · arrastrar: mover · clic derecho: girar e inclinar. Acércate a una ciudad para ver calles y edificios.';
+  }
   showHelp(){if(this.visible)this.host.showModeStatus('');}
   alignWith2D(){
     if(!this.visible||this.syncing||!this.map)return;
     const center=this.host.map.getCenter();
-    this.map.jumpTo({center:[center.lng,center.lat],zoom:Math.min(9,this.host.map.getZoom()-1)});
+    this.map.jumpTo({center:[center.lng,center.lat],zoom:Math.min(MAX_3D_ZOOM,this.host.map.getZoom()-1)});
   }
   syncMarkers(){
     if(!this.loaded)return;
@@ -99,7 +125,7 @@ export class Map3D {
     if(!image||!url)return;
     const b=image.getBounds();
     this.map.addSource('satellite',{type:'image',url,coordinates:[[b.getWest(),b.getNorth()],[b.getEast(),b.getNorth()],[b.getEast(),b.getSouth()],[b.getWest(),b.getSouth()]]});
-    this.map.addLayer({id:'satellite',type:'raster',source:'satellite',paint:{'raster-opacity':0.78,'raster-fade-duration':0}});
+    this.map.addLayer({id:'satellite',type:'raster',source:'satellite',paint:{'raster-opacity':0.78,'raster-fade-duration':0}},this.map.getLayer('buildings-3d')?'buildings-3d':undefined);
   }
   resize(){if(this.visible)this.map?.resize();}
   show(){this.visible=true;this.container.hidden=false;this.resize();this.alignWith2D();this.showHelp();}
@@ -107,7 +133,7 @@ export class Map3D {
     this.visible=false;this.container.hidden=true;this.popup?.remove();
     if(!this.map||!this.host.map)return;
     const center=this.map.getCenter();this.syncing=true;
-    this.host.map.setView([center.lat,center.lng],Math.min(10,Math.round(this.map.getZoom()+1)),{animate:false});
+    this.host.map.setView([center.lat,center.lng],Math.min(MAX_MAP_ZOOM,Math.round(this.map.getZoom()+1)),{animate:false});
     this.syncing=false;
   }
   dispose(){this.popup?.remove();this.markers.forEach(marker=>marker.remove());this.map?.remove();this.map=null;this.container.remove();}

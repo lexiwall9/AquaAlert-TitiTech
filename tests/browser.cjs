@@ -16,6 +16,15 @@ const server=http.createServer(async(req,res)=>{
   }catch{res.writeHead(404);res.end('Not found');}
 });
 const activeMap=()=>window.__maps.findLast(m=>m.getContainer().isConnected);
+// A synthetic vector tile with one building. Never used by the application.
+function buildingTile(){
+  const varint=n=>{const out=[];while(n>127){out.push((n&127)|128);n=Math.floor(n/128);}return Buffer.from([...out,n]);};
+  const number=(field,value)=>Buffer.concat([varint(field*8),varint(value)]);
+  const bytes=(field,value)=>{const b=Buffer.isBuffer(value)?value:Buffer.from(value);return Buffer.concat([varint(field*8+2),varint(b.length),b]);};
+  const packed=items=>Buffer.concat(items.map(varint));
+  const feature=Buffer.concat([number(1,1),bytes(2,packed([0,0,1,1])),number(3,3),bytes(4,packed([9,2000,2000,26,4000,0,0,4000,3999,0,15]))]);
+  return bytes(3,Buffer.concat([bytes(1,'building'),bytes(2,feature),bytes(3,'render_height'),bytes(3,'render_min_height'),bytes(4,number(5,16)),bytes(4,number(5,0)),number(5,4096),number(15,2)]));
+}
 (async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base=`http://127.0.0.1:${server.address().port}`;
@@ -26,6 +35,15 @@ const activeMap=()=>window.__maps.findLast(m=>m.getContainer().isConnected);
     await context.route('**/leaflet.js',async route=>route.fulfill({contentType:'text/javascript',body:(await fs.readFile(path.join(root,'assets/vendor/leaflet/leaflet.js'),'utf8'))+'\nwindow.__maps=[];L.Map.addInitHook(function(){window.__maps.push(this);});'}));
     await context.route('**/maplibre-gl.js',async route=>route.fulfill({contentType:'text/javascript',body:(await fs.readFile(path.join(root,'assets/vendor/maplibre/maplibre-gl.js'),'utf8'))+'\nconst OriginalMap=maplibregl.Map;maplibregl.Map=class extends OriginalMap{constructor(...args){super(...args);window.__terrainMap=this;}};'}));
     await context.route('https://fonts.**',route=>route.fulfill({contentType:'text/css',body:''}));
+    let streetFailure=false,streetCalls=0,buildingCalls=0;
+    if(!process.env.LIVE_MAPS){
+      await context.route('https://tile.openstreetmap.org/**',async route=>{
+        streetCalls++;
+        await route.fulfill(streetFailure?{status:503,body:'Offline fixture'}:{contentType:'image/png',body:await fs.readFile(path.join(root,'assets/map/tiles/9/156/279.png'))});
+      });
+      await context.route('https://tiles.openfreemap.org/planet',route=>{buildingCalls++;return route.fulfill({json:{tilejson:'2.2.0',minzoom:14,maxzoom:14,tiles:['https://tiles.openfreemap.org/fixture/{z}/{x}/{y}.pbf']}});});
+      await context.route('https://tiles.openfreemap.org/fixture/**',route=>route.fulfill({contentType:'application/x-protobuf',body:buildingTile()}));
+    }
     await context.route('**/api/live-data',async route=>{
       weatherCalls++;
       const stations=route.request().postDataJSON().stations;
@@ -45,6 +63,7 @@ const activeMap=()=>window.__maps.findLast(m=>m.getContainer().isConnected);
     await page.waitForSelector('#dashboard-map .aqua-marker');
     assert.equal(await page.locator('.aqua-marker').count(),29);
     assert.equal(await page.evaluate(()=>!!window.maplibregl),false);
+    assert.equal(streetCalls,0);assert.equal(buildingCalls,0);
     await page.evaluate(()=>window.__maps.at(-1).setZoom(window.__maps.at(-1).getMinZoom(),{animate:false}));
     const wheelStart=await page.evaluate(()=>window.__maps.at(-1).getZoom());
     await page.locator('#dashboard-map').hover();await page.mouse.wheel(0,-160);
@@ -72,7 +91,7 @@ const activeMap=()=>window.__maps.findLast(m=>m.getContainer().isConnected);
     const terrainZoom=await page.evaluate(()=>window.__terrainMap.getZoom());
     await page.locator('.maplibregl-canvas').hover();await page.mouse.wheel(0,-400);
     await page.waitForFunction(before=>window.__terrainMap.getZoom()>before,terrainZoom);
-    assert.ok(await page.evaluate(()=>window.__terrainMap.getZoom()<=9));
+    assert.ok(await page.evaluate(()=>window.__terrainMap.getZoom()<=19));
     assert.equal(await page.evaluate(()=>window.__maps.at(-1).getZoom()),flatZoom);
     await page.evaluate(()=>window.__terrainMap.jumpTo({zoom:8}));
     await page.locator('.aqua-3d-marker').first().click();
@@ -84,6 +103,18 @@ const activeMap=()=>window.__maps.findLast(m=>m.getContainer().isConnected);
     await page.check('[data-action="scenario"][value="real"]');
     await fs.mkdir(path.join(__dirname,'artifacts'),{recursive:true});
     await page.locator('#main-map').screenshot({path:path.join(__dirname,'artifacts/map-3d.png')});
+    const regionalCamera=await page.evaluate(()=>({center:window.__terrainMap.getCenter().toArray(),zoom:window.__terrainMap.getZoom()}));
+    await page.evaluate(()=>window.__terrainMap.jumpTo({center:[-70.0219,-15.8402],zoom:17}));
+    await page.waitForFunction(()=>window.__terrainMap.getSource('buildings')&&window.__terrainMap.querySourceFeatures('buildings',{sourceLayer:'building'}).length>0,null,{timeout:45000});
+    assert.equal(await page.evaluate(()=>window.__terrainMap.getLayer('buildings-3d').type),'fill-extrusion');
+    assert.equal(await page.locator('.aqua-3d-marker').count(),29);
+    const googleLink=new URL(await page.locator('[data-google-map]').getAttribute('href'));
+    assert.equal(googleLink.hostname,'www.google.com');assert.equal(googleLink.searchParams.get('basemap'),'satellite');
+    assert.equal(googleLink.searchParams.get('center'),'-15.840200,-70.021900');
+    assert.equal(googleLink.searchParams.get('zoom'),'18');
+    await page.waitForFunction(()=>window.__terrainMap.loaded());
+    await page.locator('#main-map').screenshot({path:path.join(__dirname,'artifacts/map-buildings.png')});
+    await page.evaluate(camera=>window.__terrainMap.jumpTo(camera),regionalCamera);
     await page.click('[data-map-mode="2d"]');
     assert.equal(await page.locator('.aqua-map-3d').isVisible(),false);
     assert.equal(await page.evaluate(()=>window.__maps.at(-1).scrollWheelZoom.enabled()),true);
@@ -95,8 +126,17 @@ const activeMap=()=>window.__maps.findLast(m=>m.getContainer().isConnected);
     const ana=JSON.parse(await fs.readFile(path.join(root,'assets/data/ana0003029.json'),'utf8'));
     const lowOxygen=ana.results.filter(r=>r.campaign==='II Crucero Hidroquímico 2013'&&r.depth_pct===20&&r.parameter_key==='do'&&r.value!==null&&r.value<5).length;
     assert.equal(await page.locator('.aqua-marker[style*="#c72026"]').count(),lowOxygen);
-    await page.evaluate(()=>window.__maps.at(-1).setZoom(18,{animate:false}));
-    assert.equal(await page.evaluate(()=>window.__maps.at(-1).getZoom()),10);
+    await page.evaluate(()=>window.__maps.at(-1).setView([-15.8402,-70.0219],18,{animate:false}));
+    assert.equal(await page.evaluate(()=>window.__maps.at(-1).getZoom()),18);
+    await page.evaluate(()=>window.__maps.at(-1).setZoom(24,{animate:false}));
+    assert.equal(await page.evaluate(()=>window.__maps.at(-1).getZoom()),20);
+    if(!process.env.LIVE_MAPS){
+      streetFailure=true;
+      await page.evaluate(()=>window.__maps.at(-1).setView([-15.85,-70.03],18,{animate:false}));
+      await page.waitForFunction(()=>document.querySelector('.aqua-map-street-status')?.textContent.includes('base local'));
+      assert.equal(await page.locator('.aqua-marker').count(),29);
+      streetFailure=false;
+    }
     await page.click('.main-nav [data-route="alerts"]');
     await page.selectOption('[data-action="rule-operator"]','lt');
     await page.selectOption('[data-action="rule-parameter"]','oxygen');

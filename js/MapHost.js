@@ -1,5 +1,6 @@
 // Shared Leaflet lifecycle. Keep the map DOM and tiles when the surrounding UI changes.
-export const MAX_MAP_ZOOM = 10;
+import { MAX_MAP_ZOOM, LOCAL_NATIVE_ZOOM, STREET_MIN_ZOOM, STREET_NATIVE_ZOOM, STREET_TILES, OSM_ATTRIBUTION, googleMapsUrl } from './MapConfig.js';
+export { MAX_MAP_ZOOM };
 export const LAKE_BOUNDS = [[-17.35,-70.85],[-14.75,-68.55]];
 const tileLatitude = (y,z=10) => Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*180/Math.PI;
 // Intersection of the complete local tile rectangles at zooms 7–10.
@@ -26,14 +27,21 @@ export class MapHost {
     // The detailed local tiles are layered above them around the lake.
     // Inset tile bounds slightly: Leaflet includes touching edges, which would request a missing neighbouring tile.
     L.tileLayer('assets/map/tiles/{z}/{x}/{y}.png',{minZoom:7,maxZoom:MAX_MAP_ZOOM,minNativeZoom:7,maxNativeZoom:7,bounds:bounds.pad(-0.000001),noWrap:true,keepBuffer:0,updateWhenIdle:true,updateWhenZooming:false}).addTo(this.map);
-    L.tileLayer('assets/map/tiles/{z}/{x}/{y}.png',{minZoom:7,maxZoom:MAX_MAP_ZOOM,maxNativeZoom:MAX_MAP_ZOOM,bounds:L.latLngBounds(TILE_BOUNDS).pad(-0.000001),noWrap:true,keepBuffer:1,updateWhenIdle:true,updateWhenZooming:false,attribution:'&copy; OpenStreetMap contributors · ANA0003029'}).addTo(this.map);
+    L.tileLayer('assets/map/tiles/{z}/{x}/{y}.png',{minZoom:7,maxZoom:MAX_MAP_ZOOM,maxNativeZoom:LOCAL_NATIVE_ZOOM,bounds:L.latLngBounds(TILE_BOUNDS).pad(-0.000001),noWrap:true,keepBuffer:1,updateWhenIdle:true,updateWhenZooming:false,attribution:`${OSM_ATTRIBUTION} · ANA0003029`}).addTo(this.map);
+    // Request only the visible street tiles when the user zooms beyond the local imagery.
+    // Browser caching and referrer headers are preserved; no bulk downloads or prefetch.
+    this.streetLayer=L.tileLayer(STREET_TILES,{minZoom:STREET_MIN_ZOOM,maxZoom:MAX_MAP_ZOOM,maxNativeZoom:STREET_NATIVE_ZOOM,bounds,noWrap:true,keepBuffer:0,updateWhenIdle:true,updateWhenZooming:false}).addTo(this.map);
+    this.streetLayer.on('loading',()=>{this.streetFailed=false;this.updateStreetStatus('Cargando detalle de calles…');});
+    this.streetLayer.on('tileerror',()=>{this.streetFailed=true;this.updateStreetStatus('Detalle en línea no disponible; se conserva la base local ampliada.');});
+    this.streetLayer.on('load',()=>this.updateStreetStatus(this.streetFailed?'Detalle parcial; se conserva la base local donde falta cobertura.':'Calles y construcciones · OpenStreetMap'));
     this.markers=L.layerGroup().addTo(this.map);
     this.constrain();
     const coordinates=stations.filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lng)).map(s=>[s.lat,s.lng]);
     if(coordinates.length)this.map.fitBounds(coordinates,{padding:[28,28],maxZoom:9,animate:false});
     this.addModeControl();
     this.map.on('layeradd layerremove',event=>{if(event.layer instanceof L.ImageOverlay)this.terrainView?.syncImage();});
-    this.map.on('moveend',()=>this.terrainView?.alignWith2D());
+    this.map.on('moveend',()=>{this.terrainView?.alignWith2D();this.refreshGoogleLink();});
+    this.map.on('zoomend',()=>{if(this.map.getZoom()<STREET_MIN_ZOOM)this.updateStreetStatus('');});
     let size=this.map.getSize();
     this.resizeObserver=new ResizeObserver(()=>{
       if(!this.map?.getContainer().isConnected)return;
@@ -68,7 +76,7 @@ export class MapHost {
     this.modeControl.className='aqua-map-mode';
     this.modeControl.setAttribute('role','group');
     this.modeControl.setAttribute('aria-label','Vista del mapa');
-    this.modeControl.innerHTML='<button type="button" data-map-mode="2d" aria-pressed="true">2D</button><button type="button" data-map-mode="3d" aria-pressed="false">3D</button>';
+    this.modeControl.innerHTML='<button type="button" data-map-mode="2d" aria-pressed="true">2D</button><button type="button" data-map-mode="3d" aria-pressed="false">3D</button><a data-google-map target="_blank" rel="noopener" aria-label="Abrir esta zona en Google Maps, en otra pestaña" title="Abrir esta zona en Google Maps (otra pestaña)">Google ↗</a>';
     this.map.getContainer().append(this.modeControl);
     L.DomEvent.disableClickPropagation(this.modeControl);
     L.DomEvent.disableScrollPropagation(this.modeControl);
@@ -81,6 +89,23 @@ export class MapHost {
     this.modeStatus.setAttribute('role','status');
     this.modeStatus.hidden=true;
     this.map.getContainer().append(this.modeStatus);
+    this.streetStatus=document.createElement('div');this.streetStatus.className='aqua-map-street-status';
+    this.streetStatus.setAttribute('role','status');this.streetStatus.hidden=true;
+    this.map.getContainer().append(this.streetStatus);
+    this.refreshGoogleLink();
+  }
+  updateStreetStatus(message){
+    if(!this.streetStatus||!this.map)return;
+    this.streetStatus.textContent=message;
+    this.streetStatus.hidden=!message||this.map.getZoom()<STREET_MIN_ZOOM;
+  }
+  refreshGoogleLink(){
+    if(!this.map)return;
+    const terrain=this.mode==='3d'?this.terrainView?.map:null;
+    const center=terrain?terrain.getCenter():this.map.getCenter();
+    const zoom=terrain?terrain.getZoom()+1:this.map.getZoom();
+    const link=this.modeControl?.querySelector('[data-google-map]');
+    if(link)link.href=googleMapsUrl(center.lat,center.lng,zoom);
   }
   showModeStatus(message) {
     if(!this.modeStatus)return;

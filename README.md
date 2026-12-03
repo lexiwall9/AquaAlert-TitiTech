@@ -56,7 +56,7 @@ Después abra `http://127.0.0.1:8080`.
 ## Validación y funcionamiento del mapa
 
 - Los mapas comparten un único gestor de Leaflet: conservan su instancia, vista y mosaicos al actualizar controles, notificaciones y fichas. Al cambiar el tamaño de pantalla se encuadran los 29 puntos.
-- El zoom máximo es 10, la resolución máxima de los mosaicos locales. El desplazamiento queda dentro de su cobertura. Una base regional de cuatro mosaicos cubre los márgenes de pantallas anchas. La rueda del ratón acerca y aleja el mapa, con sensibilidad moderada y el mismo límite de zoom que los botones.
+- El zoom llega a 20 en Leaflet (escala equivalente a 19 en MapLibre). Hasta nivel 10 se usan los mosaicos locales; desde 11 se cargan calles de OpenStreetMap, cuya resolución nativa llega a 19. El último nivel amplía esa imagen. La rueda y los botones conservan los mismos límites. Si no hay conexión, permanece la base local ampliada y se informa que el detalle no está disponible.
 - Las consultas meteorológicas se reutilizan durante cinco minutos y las imágenes satelitales durante diez. Las solicitudes simultáneas se agrupan; “Actualizar” fuerza una consulta. Los errores se muestran y permiten reintentar, sin generar solicitudes en cada cambio de interfaz.
 - La base ANA se revalida por HTTP y puede abrirse en memoria si IndexedDB está bloqueado. Si la descarga falla, se intenta leer la copia previamente guardada. La huella del JSON completo detecta correcciones de datos aunque no cambie el PDF fuente.
 - Los parámetros y unidades de reglas, gráficas y reportes proceden de un catálogo compartido. Las reglas generales rechazan umbrales vacíos o duplicados. Un fallo al guardar no se presenta como una operación exitosa.
@@ -72,6 +72,14 @@ La segunda prueba requiere Playwright y un navegador instalado (Edge en Windows;
 
 ## Vista 3D opcional
 
-El botón 2D/3D aparece en todos los mapas de administrador y clientes. La vista 3D carga MapLibre GL JS 5.12.0 y cuatro mosaicos de [relieve público Mapzen](https://registry.opendata.aws/terrain-tiles/) únicamente al activarla. Todo se sirve localmente, sin claves externas. Permite zoom con rueda, desplazamiento, giro e inclinación (botón derecho y arrastrar), conserva los 29 puntos y sus fichas y refleja los colores del escenario activo. Si el navegador no dispone de WebGL, permanece disponible el mapa 2D. La imagen Copernicus seleccionada también puede proyectarse sobre el relieve.
+El botón 2D/3D aparece en todos los mapas de administrador y clientes. La vista 3D carga MapLibre GL JS 5.12.0 y cuatro mosaicos de [relieve público Mapzen](https://registry.opendata.aws/terrain-tiles/) únicamente al activarla. El relieve regional se sirve localmente. Permite zoom con rueda, desplazamiento, giro e inclinación (botón derecho y arrastrar), conserva los 29 puntos y sus fichas y refleja los colores del escenario activo. Si el navegador no dispone de WebGL, permanece disponible el mapa 2D. La imagen Copernicus seleccionada también puede proyectarse sobre el relieve.
 
 El terreno es un modelo regional, con exageración vertical 1 y resolución aproximada de 1,2 km: no representa la profundidad ni el nivel actual del lago. Fuentes y atribución en `assets/map/terrain/README.md` y `ATTRIBUTION.md`.
+
+## Calles, edificios y Google Maps
+
+El detalle urbano necesita conexión. Los mosaicos de OpenStreetMap se piden solo para la vista actual, sin descargas masivas ni precarga; se respetan los encabezados HTTP de caché y Referer y se mantiene la atribución visible. Los proveedores están centralizados en `js/MapConfig.js`. [Política del servicio](https://operations.osmfoundation.org/policies/tiles/).
+
+Al acercarse en 3D (zoom MapLibre 14 o superior), se carga la capa vectorial de edificios de [OpenFreeMap](https://openfreemap.org/quick_start/). Se dibujan las huellas y alturas disponibles en OpenStreetMap, siguiendo el [ejemplo de MapLibre](https://maplibre.org/maplibre-gl-js/docs/examples/display-buildings-in-3d/). Son volúmenes cartográficos, no fotografías de fachadas; la cobertura y exactitud de las alturas varían. No se inventan edificios ausentes. Esta capa no modifica las mediciones ANA.
+
+El botón **Google ↗** abre la misma zona y nivel de acercamiento en la vista satélite de Google Maps, en otra pestaña, mediante [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started), que no necesita una clave. No se ha integrado el SDK de Google dentro del panel: para ello se requiere una clave y facturación habilitada de Google Maps Platform. Las fotografías y edificios 3D que muestre Google dependen de su cobertura.
