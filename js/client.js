@@ -157,7 +157,7 @@ function initializeMap(){
     const isSelected=item.id===selectedStationId;
     const isFollowed=draftPointIds.has(item.id);
     const color=isSelected?"#142b45":isFollowed?"#d68a00":"#087e91";
-    const marker=L.circleMarker([item.lat,item.lng],{radius:isSelected?9:isFollowed?8:6,color:"#ffffff",weight:2,fillColor:color,fillOpacity:.96}).addTo(group);
+    const marker=L.circleMarker([item.lat,item.lng],{radius:isSelected?9:isFollowed?8:6,color:"#ffffff",weight:2,fillColor:color,fillOpacity:.96,aquaStation:{id:item.id,code:item.code,color}}).addTo(group);
     const followLabel=isFollowed?"Quitar de mi selección":"Seguir punto";
     marker.bindTooltip(`${xml(item.code)}${isFollowed?" · Mi punto":""}`,{direction:"top",offset:[0,-4]});
     marker.bindPopup(`<strong>${xml(item.code)} · ${xml(item.name)}</strong><br>pH: ${model.formatMeasurement(item.ph,"unidad")} · DO₂: ${model.formatMeasurement(item.oxygen,"mg/L")}<br><button class="client-map-popup-action" data-action="map-select-point" data-id="${item.id}">Ver ficha</button><button class="client-map-popup-action" data-action="map-toggle-follow" data-id="${item.id}">${followLabel}</button>`);

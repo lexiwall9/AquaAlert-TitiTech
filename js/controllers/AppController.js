@@ -174,8 +174,9 @@ export class AppController {
       const liveReading=localWeather?.current;
       const showCurrentWeather=id==='live-map'||this.model.state.scenario==='current';
       const popupContent=`<strong>${station.code} · ${station.name}</strong><br>Índice operativo AquaAlert: ${station.ica}/100<br>${station.period}${showCurrentWeather?(liveReading?`<hr><b>Open-Meteo · modelo meteorológico cercano</b><br>Hora válida: ${liveReading.time||'sin fecha'}<br>Temperatura del aire: ${this.model.formatNumber(liveReading.temperature_2m,1)} °C<br>Humedad: ${this.model.formatNumber(liveReading.relative_humidity_2m,0)} %<br>Precipitación: ${this.model.formatNumber(liveReading.precipitation,1)} mm<br>Viento: ${this.model.formatNumber(liveReading.wind_speed_10m,1)} km/h<br><small>Contexto climático; no es medición de calidad del agua.</small>`:'<br><small>Clima por ubicación: esperando actualización. No equivale a una lectura de agua.</small>'):''}`;
-      const marker = L.marker([station.lat,station.lng], { icon }).addTo(group).bindPopup(popupContent);
-      marker.on('click', () => { if(id==='main-map'||id==='live-map')this.model.setState({selectedStation:station.id,selectedRuleStation:station.id});else if(id==='zones-map')this.model.setState({selectedRuleStation:station.id}); });
+      const marker = L.marker([station.lat,station.lng], { icon, aquaStation:{id:station.id,code:station.code,color} }).addTo(group).bindPopup(popupContent);
+      marker.options.aquaSelect=() => { if(id==='main-map'||id==='live-map')this.model.setState({selectedStation:station.id,selectedRuleStation:station.id});else if(id==='zones-map')this.model.setState({selectedRuleStation:station.id}); };
+      marker.on('click',marker.options.aquaSelect);
     }));
   }
 

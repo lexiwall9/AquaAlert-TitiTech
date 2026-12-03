@@ -1,0 +1,11 @@
+.aqua-map-mode{position:absolute;right:10px;top:10px;z-index:1200;display:flex;padding:3px;gap:3px;background:#fff;border:1px solid #d4e0e5;border-radius:8px;box-shadow:0 2px 6px #16354b24}
+.aqua-map-mode button{min-width:38px;min-height:32px;border:0;border-radius:5px;background:#f0f5f8;color:#26455a;cursor:pointer;font:700 12px Inter,sans-serif}
+.aqua-map-mode button[aria-pressed=true]{background:#087e91;color:white}
+.aqua-map-mode button:focus-visible,.aqua-3d-marker:focus-visible{outline:3px solid #e9aa23;outline-offset:2px}
+.aqua-map-mode-status{position:absolute;top:54px;right:10px;max-width:260px;z-index:1200;padding:9px;background:#fff;border-radius:6px;color:#26455a;font:12px/1.4 Inter,sans-serif;box-shadow:0 2px 6px #16354b24}
+.aqua-map-mode-status[hidden],.aqua-map-3d[hidden]{display:none}
+.leaflet-container .aqua-map-3d{position:absolute;inset:0;z-index:1100;background:#dcebf0}
+.aqua-map-3d-hint{position:absolute;bottom:25px;left:8px;right:8px;width:fit-content;max-width:calc(100% - 16px);padding:5px 8px;border-radius:5px;background:#fffffff0;font:10px/1.4 Inter,sans-serif;color:#294455;pointer-events:none}
+.aqua-3d-marker{width:35px;height:35px;border:2px solid white;border-radius:50%;padding:0;color:#fff;box-shadow:0 2px 7px #1236;font:700 9px Inter,sans-serif;cursor:pointer}
+.aqua-map-3d .maplibregl-popup{z-index:2;color:#20374d;font:12px/1.5 Inter,sans-serif}
+.aqua-map-3d .maplibregl-popup-close-button{font-size:18px;padding:1px 5px}

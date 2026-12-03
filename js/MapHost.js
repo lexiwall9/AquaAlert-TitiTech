@@ -16,11 +16,12 @@ export class MapHost {
       placeholder.replaceWith(this.map.getContainer());
       this.map.invalidateSize({pan:false});
       this.constrain();
+      this.terrainView?.resize();
       return this.map;
     }
     this.dispose();
     const bounds=L.latLngBounds(REGION_BOUNDS);
-    this.map=L.map(placeholder,{minZoom:7,maxZoom:MAX_MAP_ZOOM,maxBounds:bounds,maxBoundsViscosity:1,scrollWheelZoom:false,zoomSnap:1,preferCanvas:true,fadeAnimation:false,zoomAnimation:false,markerZoomAnimation:false}).setView([-15.82,-69.75],9);
+    this.map=L.map(placeholder,{minZoom:7,maxZoom:MAX_MAP_ZOOM,maxBounds:bounds,maxBoundsViscosity:1,scrollWheelZoom:true,wheelDebounceTime:80,wheelPxPerZoomLevel:100,zoomSnap:1,preferCanvas:true,fadeAnimation:false,zoomAnimation:false,markerZoomAnimation:false}).setView([-15.82,-69.75],9);
     // Four low-resolution regional tiles fill the margins of wide screens.
     // The detailed local tiles are layered above them around the lake.
     // Inset tile bounds slightly: Leaflet includes touching edges, which would request a missing neighbouring tile.
@@ -30,12 +31,16 @@ export class MapHost {
     this.constrain();
     const coordinates=stations.filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lng)).map(s=>[s.lat,s.lng]);
     if(coordinates.length)this.map.fitBounds(coordinates,{padding:[28,28],maxZoom:9,animate:false});
+    this.addModeControl();
+    this.map.on('layeradd layerremove',event=>{if(event.layer instanceof L.ImageOverlay)this.terrainView?.syncImage();});
+    this.map.on('moveend',()=>this.terrainView?.alignWith2D());
     let size=this.map.getSize();
     this.resizeObserver=new ResizeObserver(()=>{
       if(!this.map?.getContainer().isConnected)return;
       this.map.invalidateSize({pan:false});this.constrain();
       const next=this.map.getSize();
       if(!next.equals(size)&&coordinates.length)this.map.fitBounds(coordinates,{padding:[28,28],maxZoom:9,animate:false});
+      this.terrainView?.resize();
       size=next;
     });
     this.resizeObserver.observe(placeholder);
@@ -55,9 +60,56 @@ export class MapHost {
     this.signature=signature;
     this.markers.clearLayers();
     draw(this.markers);
+    this.terrainView?.syncMarkers();
+  }
+  addModeControl() {
+    this.mode='2d';
+    this.modeControl=document.createElement('div');
+    this.modeControl.className='aqua-map-mode';
+    this.modeControl.setAttribute('role','group');
+    this.modeControl.setAttribute('aria-label','Vista del mapa');
+    this.modeControl.innerHTML='<button type="button" data-map-mode="2d" aria-pressed="true">2D</button><button type="button" data-map-mode="3d" aria-pressed="false">3D</button>';
+    this.map.getContainer().append(this.modeControl);
+    L.DomEvent.disableClickPropagation(this.modeControl);
+    L.DomEvent.disableScrollPropagation(this.modeControl);
+    this.modeControl.addEventListener('click',event=>{
+      const button=event.target.closest('[data-map-mode]');
+      if(button){event.stopPropagation();this.setMode(button.dataset.mapMode);}
+    });
+    this.modeStatus=document.createElement('div');
+    this.modeStatus.className='aqua-map-mode-status';
+    this.modeStatus.setAttribute('role','status');
+    this.modeStatus.hidden=true;
+    this.map.getContainer().append(this.modeStatus);
+  }
+  showModeStatus(message) {
+    if(!this.modeStatus)return;
+    this.modeStatus.textContent=message;this.modeStatus.hidden=!message;
+  }
+  async setMode(mode) {
+    if(!this.map)return;
+    const token=this.modeRequest={};
+    this.mode=mode;
+    this.modeControl.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.mapMode===mode)));
+    if(mode==='2d'){
+      this.terrainView?.hide();this.showModeStatus('');return;
+    }
+    if(this.terrainView){this.terrainView.show();return;}
+    this.showModeStatus('Cargando relieve 3D…');
+    try{
+      const {Map3D,loadMapLibre}=await import('./Map3D.js');
+      await loadMapLibre();
+      if(token!==this.modeRequest||!this.map)return;
+      this.terrainView=new Map3D(this,REGION_BOUNDS,TILE_BOUNDS);
+    }catch{
+      if(token!==this.modeRequest||!this.map)return;
+      this.setMode('2d');this.showModeStatus('La vista 3D no está disponible en este navegador. Puedes seguir usando el mapa 2D.');
+    }
   }
   finish() { if(this.map&&!this.map.getContainer().isConnected)this.dispose(); }
   dispose() {
+    this.modeRequest=null;
+    this.terrainView?.dispose();this.terrainView=null;
     this.resizeObserver?.disconnect();
     this.map?.remove();this.map=null;this.markers=null;this.signature=null;
   }

@@ -56,7 +56,7 @@ Después abra `http://127.0.0.1:8080`.
 ## Validación y funcionamiento del mapa
 
 - Los mapas comparten un único gestor de Leaflet: conservan su instancia, vista y mosaicos al actualizar controles, notificaciones y fichas. Al cambiar el tamaño de pantalla se encuadran los 29 puntos.
-- El zoom máximo es 10, la resolución máxima de los mosaicos locales. El desplazamiento queda dentro de su cobertura. Una base regional de cuatro mosaicos cubre los márgenes de pantallas anchas. La rueda del ratón desplaza la página; el acercamiento se controla con los botones del mapa.
+- El zoom máximo es 10, la resolución máxima de los mosaicos locales. El desplazamiento queda dentro de su cobertura. Una base regional de cuatro mosaicos cubre los márgenes de pantallas anchas. La rueda del ratón acerca y aleja el mapa, con sensibilidad moderada y el mismo límite de zoom que los botones.
 - Las consultas meteorológicas se reutilizan durante cinco minutos y las imágenes satelitales durante diez. Las solicitudes simultáneas se agrupan; “Actualizar” fuerza una consulta. Los errores se muestran y permiten reintentar, sin generar solicitudes en cada cambio de interfaz.
 - La base ANA se revalida por HTTP y puede abrirse en memoria si IndexedDB está bloqueado. Si la descarga falla, se intenta leer la copia previamente guardada. La huella del JSON completo detecta correcciones de datos aunque no cambie el PDF fuente.
 - Los parámetros y unidades de reglas, gráficas y reportes proceden de un catálogo compartido. Las reglas generales rechazan umbrales vacíos o duplicados. Un fallo al guardar no se presenta como una operación exitosa.
@@ -69,3 +69,9 @@ node tests/browser.cjs
 ```
 
 La segunda prueba requiere Playwright y un navegador instalado (Edge en Windows; Chromium en otros sistemas). Puede seleccionarse otro canal con `PLAYWRIGHT_CHANNEL`. Inicia y cierra un servidor local, utiliza respuestas de prueba para las APIs y comprueba los portales, reglas, escenarios, exportaciones CSV/PNG, navegación, mapas móviles y recursos ausentes. Las capturas quedan en `tests/artifacts/`, excluidas del repositorio. Las pruebas no certifican la disponibilidad de proveedores externos ni la configuración de pagos o credenciales de producción.
+
+## Vista 3D opcional
+
+El botón 2D/3D aparece en todos los mapas de administrador y clientes. La vista 3D carga MapLibre GL JS 5.12.0 y cuatro mosaicos de [relieve público Mapzen](https://registry.opendata.aws/terrain-tiles/) únicamente al activarla. Todo se sirve localmente, sin claves externas. Permite zoom con rueda, desplazamiento, giro e inclinación (botón derecho y arrastrar), conserva los 29 puntos y sus fichas y refleja los colores del escenario activo. Si el navegador no dispone de WebGL, permanece disponible el mapa 2D. La imagen Copernicus seleccionada también puede proyectarse sobre el relieve.
+
+El terreno es un modelo regional, con exageración vertical 1 y resolución aproximada de 1,2 km: no representa la profundidad ni el nivel actual del lago. Fuentes y atribución en `assets/map/terrain/README.md` y `ATTRIBUTION.md`.
