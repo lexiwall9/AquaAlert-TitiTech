@@ -7,7 +7,7 @@ export class AquaModel {
       route:'dashboard', query:'', stationFilter:'all', incidentFilter:'all',
       selectedStation:'', notifications:0, referenceOpen:false, mobileMenuOpen:false,
       historicalDataset:'all', historicalParameter:'all', historicalStatus:'all',
-      historicalReady:false, historicalError:''
+      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1
     };
     this.database = new AquaDatabase();
     this.historicalMetadata = null;
@@ -16,6 +16,7 @@ export class AquaModel {
     this.environmentalPressures = [];
     this.historicalAuxiliary = {};
     this.stations = [];
+    this.realStations = [];
     this.metrics = [];
     this.alerts = [];
     this.criticalZones = [];
@@ -57,6 +58,8 @@ export class AquaModel {
     } catch (error) {
       console.error('No se pudo inicializar la base histórica ANA0003029.', error);
       this.state = { ...this.state, historicalReady:false, historicalError:error.message || String(error) };
+      this.historicalMetadata ||= { result_count:0, available_count:0, sample_count:0, point_count:0, historical_period:'No disponible', pressure_counts:{mining_liabilities:0,wastewater_generated:0,wastewater_disposed:0,water_rights:0,solid_waste:0}, warning:'No se pudo cargar la base.' };
+      this.buildHistoricalPlatform();
     }
   }
 
@@ -93,6 +96,7 @@ export class AquaModel {
       };
     }).filter(station => Number.isFinite(station.lat) && Number.isFinite(station.lng));
     this.stations.sort((a,b) => Number(a.code.replace(/\D/g,'')) - Number(b.code.replace(/\D/g,'')));
+    this.realStations = this.stations.map(station => ({ ...station }));
     this.state.selectedStation = (this.stations.find(station => station.status === 'critical') || this.stations[0])?.id || '';
     this.buildMetrics();
     this.buildAlerts();
@@ -113,6 +117,33 @@ export class AquaModel {
       }
     };
     this.state.notifications = this.alerts.filter(alert => alert.level === 'critical').length;
+    this.applyScenario();
+  }
+
+  setScenario(scenario) {
+    this.state.scenario = ['real','improvement','worst'].includes(scenario) ? scenario : 'real';
+    this.applyScenario();
+    this.notify();
+  }
+
+  applyScenario() {
+    if (!this.realStations.length) return;
+    const factor = this.state.scenario === 'improvement' ? 0.55 : this.state.scenario === 'worst' ? 1.7 : 1;
+    this.stations = this.realStations.map(real => {
+      const station = { ...real };
+      if (this.state.scenario !== 'real') {
+        station.oxygen = Number.isFinite(real.oxygen) ? Math.max(0, Math.min(16, 8 + (real.oxygen - 8) * factor)) : real.oxygen;
+        for (const key of ['dbo','phosphorus','nitrate','turbidity']) if (Number.isFinite(real[key])) station[key] = Math.max(0, real[key] * factor);
+        station.ica = Number(this.calculateOperationalIndex({ do:station.oxygen, bod5:station.dbo, ph:station.ph, phosphate:station.phosphorus, nitrate:station.nitrate, turbidity:station.turbidity }).toFixed(1));
+        station.status = station.ica < 50 ? 'critical' : station.ica < 75 ? 'regular' : 'good';
+      }
+      return station;
+    });
+    this.buildMetrics(); this.buildAlerts(); this.buildCriticalZones();
+    this.analysis.statusCounts = this.stations.reduce((c,s)=>({ ...c,[s.status]:c[s.status]+1 }),{good:0,regular:0,critical:0});
+    this.analysis.averageIca = Number(this.average(this.stations.map(s=>s.ica)).toFixed(1));
+    this.analysis.series = { temperature:this.stations.map(s=>s.temp).filter(Number.isFinite), ph:this.stations.map(s=>s.ph).filter(Number.isFinite), oxygen:this.stations.map(s=>s.oxygen).filter(Number.isFinite), dbo:this.stations.map(s=>s.dbo).filter(Number.isFinite) };
+    this.state.notifications = this.alerts.filter(a=>a.level==='critical').length;
   }
 
   buildMetrics() {

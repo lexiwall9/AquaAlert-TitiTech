@@ -51,9 +51,10 @@ export class AppController {
     if (!actionTarget) return;
     const action = actionTarget.dataset.action;
     if (action === 'toggle-menu') this.model.toggleMobileMenu();
+    else if (action === 'scenario') this.model.setScenario(actionTarget.value);
     else if (action === 'open-references') this.model.toggleReferences(true);
     else if (action === 'close-references' && (event.target === actionTarget || actionTarget.matches('button'))) this.model.toggleReferences(false);
-    else if (action === 'export-data') this.exportData();
+    else if (action === 'export-data') this.exportData(actionTarget.dataset.station);
     else if (action === 'export-historical') this.exportHistoricalData();
     else if (action === 'refresh-map') { this.appView.showToast('Base histórica recargada desde IndexedDB.'); this.render(); }
   }
@@ -62,15 +63,21 @@ export class AppController {
     if (event.target.matches('.global-search input') || event.target.matches('.table-filters input')) {
       const value = event.target.value;
       window.clearTimeout(this.searchTimer);
-      this.searchTimer = window.setTimeout(() => this.model.setSearch(value), 180);
+      const selector = event.target.matches('.global-search input') ? '.global-search input' : '.table-filters input';
+      this.searchTimer = window.setTimeout(() => {
+        this.model.setSearch(value);
+        const replacement = document.querySelector(selector);
+        replacement?.focus(); replacement?.setSelectionRange(value.length, value.length);
+      }, 180);
     }
   }
 
   handleChange(event) {
-    if (event.target.matches('[data-action="station-filter"]')) this.model.setStationFilter(event.target.value);
+    if (event.target.matches('[data-action="station-filter"]')) this.model.setState({ stationFilter:event.target.value });
     else if (event.target.matches('[data-action="historical-dataset"]')) this.model.setHistoricalDataset(event.target.value);
     else if (event.target.matches('[data-action="historical-parameter"]')) this.model.setHistoricalParameter(event.target.value);
     else if (event.target.matches('[data-action="historical-status"]')) this.model.setHistoricalStatus(event.target.value);
+    else if (event.target.matches('[data-action="map-layer"]')) this.model.setState({ mapLayer:event.target.value });
   }
 
   initMaps() {
@@ -114,10 +121,11 @@ export class AppController {
     }, 120);
   }
 
-  exportData() {
-    const payload = { generatedAt:new Date().toISOString(), source:this.model.historicalMetadata, analysis:this.model.analysis, stations:this.model.stations, alerts:this.model.alerts, criticalZones:this.model.criticalZones };
+  exportData(stationId) {
+    const stations = stationId ? this.model.stations.filter(station=>station.id===stationId) : this.model.stations;
+    const payload = { generatedAt:new Date().toISOString(), mode:this.model.state.scenario, simulated:this.model.state.scenario!=='real', source:this.model.historicalMetadata, analysis:this.model.analysis, stations, alerts:this.model.alerts.filter(alert=>!stationId||alert.station===stationId), criticalZones:this.model.criticalZones.filter(zone=>!stationId||zone.stationId===stationId) };
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)], { type:'application/json' }));
-    const link = document.createElement('a'); link.href=url; link.download='aquaalert-analisis-historico-ANA0003029.json'; link.click(); URL.revokeObjectURL(url);
+    const link = document.createElement('a'); link.href=url; link.download=stationId?'aquaalert-estacion.json':'aquaalert-analisis-historico-ANA0003029.json'; link.click(); window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     this.appView.showToast('Resumen histórico generado correctamente.');
   }
 
