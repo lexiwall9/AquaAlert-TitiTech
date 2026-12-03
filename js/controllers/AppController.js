@@ -7,12 +7,14 @@ import { MapView } from '../views/MapView.js';
 import { QualityView } from '../views/QualityView.js';
 import { AlertsView } from '../views/AlertsView.js';
 import { ZonesView } from '../views/ZonesView.js';
+import { StatisticsView, getChartData } from '../views/StatisticsView.js';
+import { downloadBarChartPng, downloadStatisticsCsv } from '../StatisticsExport.js';
 
 export class AppController {
   constructor(model, appView) {
     this.model = model;
     this.appView = appView;
-    this.views = { dashboard:new DashboardView(), map:new MapView(), quality:new QualityView(), alerts:new AlertsView(), zones:new ZonesView() };
+    this.views = { dashboard:new DashboardView(), map:new MapView(), quality:new QualityView(), alerts:new AlertsView(), zones:new ZonesView(), statistics:new StatisticsView() };
     this.maps = [];
   }
 
@@ -57,6 +59,8 @@ export class AppController {
       this.appView.showToast(ok?'Regla general agregada para todas las estaciones con ese dato.':'No hay mediciones ANA disponibles para ese parámetro, o revisa el umbral.',ok?'success':'error');
     }
     else if (action === 'remove-rule') this.model.removeRule(actionTarget.dataset.id);
+    else if (action === 'export-chart') this.exportStatisticsChart();
+    else if (action === 'export-chart-csv') this.exportStatisticsCsv();
     else if (action === 'select-rule-station') this.model.setState({ selectedRuleStation:actionTarget.dataset.id });
     else if (action === 'open-references') this.model.toggleReferences(true);
     else if (action === 'close-references' && (event.target === actionTarget || actionTarget.matches('button'))) this.model.toggleReferences(false);
@@ -86,6 +90,7 @@ export class AppController {
     if (event.target.matches('[data-action="scenario"]')) { this.model.setScenario(event.target.value); return; }
     if (event.target.matches('[data-action="rule-station"]')) { this.model.setState({ selectedRuleStation:event.target.value }); return; }
     if (event.target.matches('[data-action="chart-station"]')) { this.model.setState({ selectedRuleStation:event.target.value }); return; }
+    if (event.target.matches('[data-action="stats-parameter"]')) { this.model.setState({ selectedStatsParameter:event.target.value }); return; }
     if (event.target.matches('[data-action="rule-parameter"]')) { this.model.setState({ selectedRuleParameter:event.target.value }); return; }
     if (event.target.matches('[data-action="station-filter"]')) this.model.setState({ stationFilter:event.target.value });
     else if (event.target.matches('[data-action="historical-dataset"]')) this.model.setHistoricalDataset(event.target.value);
@@ -99,6 +104,21 @@ export class AppController {
     if (document.querySelector('#dashboard-map')) this.createMap('dashboard-map', [-15.95,-69.68], 9, true);
     if (document.querySelector('#main-map')) this.createMap('main-map', [-15.75,-69.55], 9, true);
     if (document.querySelector('#zones-map')) this.createMap('zones-map', [-15.82,-69.75], 9, true, false);
+  }
+
+  exportStatisticsChart() {
+    const { parameter }=getChartData(this.model);
+    const svg=this.appView.root.querySelector('#stats-chart');
+    if (!parameter||!svg) return;
+    downloadBarChartPng(svg,`aquaalert-${parameter.key}-29-estaciones.png`);
+    this.appView.showToast('Preparando gráfica estadística en PNG.','success');
+  }
+
+  exportStatisticsCsv() {
+    const { parameter, values }=getChartData(this.model);
+    if (!parameter) return;
+    downloadStatisticsCsv(values,parameter,`aquaalert-${parameter.key}-29-estaciones.csv`);
+    this.appView.showToast('Datos de las estaciones exportados en CSV.','success');
   }
 
   createMap(id, center, zoom, interactive, criticalOnly=false) {

@@ -7,7 +7,7 @@ export class AquaModel {
       route:'dashboard', query:'', stationFilter:'all', incidentFilter:'all',
       selectedStation:'', notifications:0, referenceOpen:false, mobileMenuOpen:false,
       historicalDataset:'all', historicalParameter:'all', historicalStatus:'all',
-      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', selectedRuleParameter:'ph', ruleThreshold:'8', customRules:[]
+      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', selectedRuleParameter:'ph', selectedStatsParameter:'ph', ruleThreshold:'8', customRules:[]
     };
     this.database = new AquaDatabase();
     this.historicalMetadata = null;

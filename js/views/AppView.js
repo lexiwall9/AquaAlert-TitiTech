@@ -20,6 +20,8 @@ export class AppView {
           ${this.navItem('quality','♧','Calidad del agua',state.route)}
           ${this.navItem('alerts','♢','Hallazgos',state.route,state.notifications ? String(state.notifications) : '')}
           ${this.navItem('zones','△','Puntos prioritarios',state.route,String(model.criticalZones.length || ''))}
+          ${this.navItem('statistics','▤','Estadísticas y exportación',state.route)}
+          <a class="nav-item client-portal-link" href="client.html" target="_blank" rel="noopener"><span class="nav-icon">↗</span><span>Portal de clientes</span></a>
         </nav>
         <section class="sidebar-scenario"><strong>ESCENARIOS DE VISUALIZACIÓN</strong><label><input type="radio" name="scenario-mode" data-action="scenario" value="real" ${state.scenario==='real'?'checked':''}> ANA real histórica (2013)</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="improvement" ${state.scenario==='improvement'?'checked':''}> Mejora simulada</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="worst" ${state.scenario==='worst'?'checked':''}> Peor caso simulado</label><small>${state.scenario==='real'?'Datos originales ANA · sin modificar':`Simulación sobre copia de ANA · ${model.stations.length} puntos`}</small></section>
         <div class="sidebar-spacer"></div>
