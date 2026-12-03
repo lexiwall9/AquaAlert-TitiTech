@@ -1,25 +1,111 @@
 <!doctype html>
 <html lang="es">
 <head>
-  <!-- La raíz carga la aplicación SPA; /css define el sistema visual, /js separa MVC y /assets conserva las referencias. -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="AquaAlert Titicaca: análisis histórico de calidad del agua con datos ANA0003029.">
-  <meta name="theme-color" content="#0b1d31">
-  <title>AquaAlert Titicaca</title>
+  <meta name="description" content="AquaAlert Titicaca: monitoreo ambiental del lago con datos ANA, mapas y productos satelitales.">
+  <meta name="theme-color" content="#071a2d">
+  <title>AquaAlert Titicaca | Monitoreo del lago</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/responsive.css">
-  <link rel="stylesheet" href="css/live-data.css">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/landing.css">
 </head>
 <body>
-  <div id="app" class="app-shell" aria-live="polite"></div>
-  <noscript>Activa JavaScript para utilizar el panel de monitoreo AquaAlert.</noscript>
+  <div class="landing-shell">
+    <header class="landing-nav">
+      <a class="landing-brand" href="#inicio" aria-label="AquaAlert, inicio">
+        <span class="landing-logo" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span><b>AquaAlert</b><small>TITICACA</small></span>
+      </a>
+      <nav aria-label="Navegación de portada">
+        <a href="#plataforma">Plataforma</a><a href="#planes">Planes</a>
+      </nav>
+      <a class="nav-login" href="admin.html">Ingresar <span aria-hidden="true">↗</span></a>
+    </header>
 
-  <script src="assets/vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="js/main.js"></script>
+    <main id="inicio">
+      <section class="landing-hero">
+        <div class="hero-copy">
+          <div class="hero-badge"><span class="pulse-dot"></span> TECNOLOGÍA PARA UN LAGO VIVO</div>
+          <h1>El Titicaca,<br><span>en una nueva</span><br><em>perspectiva.</em></h1>
+          <p class="hero-description">Explora estaciones, mediciones históricas y capas satelitales para comprender mejor el estado ambiental del lago.</p>
+          <div class="role-actions" aria-label="Elegir tipo de acceso">
+            <a class="role-card role-admin" href="admin.html"><span class="role-icon">⌘</span><span><b>Entrar como administrador</b><small>Panel de análisis y monitoreo</small></span><i>↗</i></a>
+            <a class="role-card role-client" href="client.html"><span class="role-icon">◉</span><span><b>Entrar como usuario</b><small>Mapa, estaciones y observaciones</small></span><i>↗</i></a>
+          </div>
+          <a class="hero-scroll" href="#plataforma"><span></span> Conoce la plataforma</a>
+        </div>
+
+        <div class="hero-visual" aria-label="Mapa regional del lago Titicaca">
+          <div class="visual-glow"></div>
+          <div class="lake-map-frame">
+            <img src="assets/map/puno-titicaca-z10.png" alt="Mapa regional de Puno y del lago Titicaca" fetchpriority="high">
+            <div class="map-image-wash"></div>
+            <div class="map-chip"><span class="pulse-dot"></span> LAGO TITICACA <small>PERÚ · BOLIVIA</small></div>
+            <div class="map-coordinate">15°50′S&nbsp; 69°20′W</div>
+            <div class="map-station station-one"><i></i><span>CHB · Puno</span></div>
+            <div class="map-station station-two"><i></i><span>CHB · Lago Mayor</span></div>
+          </div>
+          <div class="visual-caption"><span>CUENCA DEL TITICACA</span><span>OpenStreetMap · mapa regional</span></div>
+          <div class="floating-data"><span class="floating-icon">◉</span><span><b>29 estaciones</b><small>Referencias ANA</small></span><i class="floating-wave"></i></div>
+        </div>
+        <div class="hero-index">01 <span>—</span> 03</div>
+      </section>
+
+      <section id="plataforma" class="platform-strip">
+        <div><span class="section-kicker">AQUAALERT · TITICACA</span><h2>Datos para entender.<br><span>Información para actuar.</span></h2></div>
+        <p>Una herramienta de visualización ambiental que reúne puntos de monitoreo, parámetros del agua, alertas operativas y mapas de la cuenca. El portal distingue entre datos históricos ANA, productos satelitales y modelos meteorológicos.</p>
+        <a class="text-link" href="client.html">Explorar como usuario <span>→</span></a>
+      </section>
+
+      <section id="planes" class="plans-section">
+        <div class="plans-heading"><div><span class="section-kicker">ACCESO PARA USUARIOS</span><h2>Un plan para cada escala<br><em>de monitoreo.</em></h2></div><p>Planes piloto referenciales en soles peruanos. Elige mensual o anual al iniciar la compra.</p></div>
+        <div class="plans-grid">
+          <article class="plan-card plan-academic">
+            <div class="plan-topline"><span>01 / EDUCACIÓN</span><span class="plan-mark">◌</span></div>
+            <h3>Académico</h3><p class="plan-audience">Para aulas, estudiantes e investigación</p>
+            <div class="plan-price"><b>S/ 49</b><span>/ mes</span></div><p class="plan-annual">S/ 490 al año <i>· ahorra 2 meses</i></p>
+            <ul><li>5 usuarios</li><li>10 puntos de monitoreo</li><li>Carga CSV y visualización en mapa</li><li>Series y exportación de datos</li></ul>
+            <div class="plan-onboarding">Incorporación única <b>S/ 50</b></div>
+            <button class="plan-button" data-action="choose-plan" data-plan="academic">Elegir plan <span>↗</span></button>
+          </article>
+          <article class="plan-card plan-institutional featured-plan">
+            <div class="popular-label">MÁS ELEGIDO</div>
+            <div class="plan-topline"><span>02 / ORGANIZACIONES</span><span class="plan-mark">◈</span></div>
+            <h3>Institucional</h3><p class="plan-audience">Para equipos y entidades locales</p>
+            <div class="plan-price"><b>S/ 99</b><span>/ mes</span></div><p class="plan-annual">S/ 990 al año <i>· ahorra 2 meses</i></p>
+            <ul><li>15 usuarios</li><li>50 puntos de monitoreo</li><li>Roles y alertas operativas</li><li>Acceso a API básica</li></ul>
+            <div class="plan-onboarding">Incorporación única <b>S/ 100</b></div>
+            <button class="plan-button" data-action="choose-plan" data-plan="institutional">Elegir plan <span>↗</span></button>
+          </article>
+          <article class="plan-card plan-regional">
+            <div class="plan-topline"><span>03 / CUENCAS</span><span class="plan-mark">✳</span></div>
+            <h3>Regional</h3><p class="plan-audience">Para programas binacionales y redes</p>
+            <div class="plan-price"><b>S/ 199</b><span>/ mes</span></div><p class="plan-annual">S/ 1,990 al año <i>· ahorra 2 meses</i></p>
+            <ul><li>40 usuarios</li><li>200 puntos de monitoreo</li><li>Múltiples proyectos</li><li>Soporte prioritario</li></ul>
+            <div class="plan-onboarding">Incorporación única <b>S/ 200</b></div>
+            <button class="plan-button" data-action="choose-plan" data-plan="regional">Elegir plan <span>↗</span></button>
+          </article>
+        </div>
+        <p class="plans-footnote">Precios piloto referenciales. Los planes no se cobran hasta configurar y habilitar un medio de pago.</p>
+      </section>
+    </main>
+
+    <footer class="landing-footer"><a class="landing-brand" href="#inicio"><span class="landing-logo" aria-hidden="true"><i></i><i></i><i></i></span><span><b>AquaAlert</b><small>TITICACA</small></span></a><p>Monitoreo ambiental · Perú y Bolivia</p><span>© AquaAlert Titicaca</span></footer>
+  </div>
+
+  <dialog class="checkout-dialog" id="checkout-dialog" aria-labelledby="checkout-title">
+    <form method="dialog"><button class="dialog-close" aria-label="Cerrar">×</button></form>
+    <div class="dialog-eyebrow">PLAN PILOTO · AQUAALERT</div>
+    <h2 id="checkout-title">Elige tu modalidad</h2>
+    <p class="dialog-plan-name" id="dialog-plan-name"></p>
+    <div class="billing-options"><label><input type="radio" name="billing-period" value="monthly" checked><span>Mensual</span></label><label><input type="radio" name="billing-period" value="annual"><span>Anual <i>2 meses menos</i></span></label></div>
+    <div class="checkout-summary"><span id="checkout-price"></span><small id="checkout-onboarding"></small></div>
+    <button type="button" class="checkout-button" id="checkout-button">Continuar al pago <span>→</span></button>
+    <p class="checkout-status" id="checkout-status" role="status">Al continuar, se abrirá el medio de pago configurado para este plan.</p>
+    <small class="checkout-terms">Si el pago aún no está configurado, no se procesará ningún cobro. El administrador debe agregar el enlace seguro de este plan en Vercel.</small>
+  </dialog>
+  <script type="module" src="js/landing.js"></script>
 </body>
 </html>

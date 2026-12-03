@@ -9,7 +9,19 @@ Versión estática y autocontenida del prototipo AquaAlert Titicaca.
 - Base histórica ANA0003029 en `assets/data/ana0003029.json`.
 - 3.580 resultados que se importan en IndexedDB al abrir la aplicación.
 
-No necesita servidor, variables de entorno ni base de datos externa.
+La portada, el panel y el portal pueden desplegarse como sitio estático en Vercel. Las capas satelitales y los enlaces de compra son integraciones opcionales que requieren variables de entorno.
+
+## Portada y planes
+
+La raíz (`/`) presenta el mapa regional, las dos entradas de portal y los planes piloto. El panel de administración está en `/admin`; el portal de clientes permanece en `/client`.
+
+Los planes presentan precios mensuales/anuales y una incorporación inicial. Para habilitar compras, crea enlaces de pago alojados seguros en tu proveedor y guárdalos en Vercel como variables de entorno:
+
+- `CHECKOUT_ACADEMICO_MENSUAL_URL` / `CHECKOUT_ACADEMICO_ANUAL_URL`
+- `CHECKOUT_INSTITUCIONAL_MENSUAL_URL` / `CHECKOUT_INSTITUCIONAL_ANUAL_URL`
+- `CHECKOUT_REGIONAL_MENSUAL_URL` / `CHECKOUT_REGIONAL_ANUAL_URL`
+
+Cada enlace debe cobrar la tarifa del plan y su incorporación inicial correspondiente. Sin esos enlaces, la ventana de compra explica que el pago está pendiente de configuración y no intenta cobrar.
 
 ## Capas satelitales Copernicus
 

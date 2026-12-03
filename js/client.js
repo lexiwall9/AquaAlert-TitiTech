@@ -35,7 +35,7 @@ function render(){
   clientMap?.remove();clientMap=null;
   satelliteOverlay=null;
   const activeAlerts=pointAlerts();
-  root.innerHTML=`<header class="client-header"><a class="client-brand" href="client.html"><span class="brand-mark">≋</span><span><b>AquaAlert <em>TITICACA</em></b><small>Panel de consulta para clientes</small></span></a><div class="client-header-right"><span>SOLO LECTURA</span><small>Campaña ANA · ${model.analysis.period}</small></div></header>
+  root.innerHTML=`<header class="client-header"><a class="client-brand" href="client.html"><span class="brand-mark">≋</span><span><b>AquaAlert <em>TITICACA</em></b><small>Panel de consulta para clientes</small></span></a><div class="client-header-right"><span>SOLO LECTURA</span><small>Campaña ANA · ${model.analysis.period}</small><a class="client-return-home" href="/">Cambiar portal ↗</a></div></header>
     <div class="client-workspace"><aside class="client-sidebar"><div class="client-side-label">MI ESPACIO</div>${nav("overview","▦","Resumen")}${nav("real","◉","Escenario real · datos actuales")}${nav("map","⌖","Mapa de puntos")}${nav("station","◉","Detalle de estación")}${nav("watchlist","☆","Mis puntos",savedPointIds.length)}${nav("alerts","♢","Alertas",activeAlerts.length)}<div class="client-sidebar-note"><b>Fuente</b><p>ANA0003029<br>II Crucero Hidroquímico</p><small>${model.analysis.period} · profundidad 20%</small></div></aside>
       <main class="client-main">${pageContent(activeAlerts)}</main></div>
     <footer class="client-footer">AquaAlert Titicaca · Datos históricos ANA · El portal no genera avisos en tiempo real.</footer><div id="client-toast" class="client-toast" role="status" aria-live="polite"></div>`;

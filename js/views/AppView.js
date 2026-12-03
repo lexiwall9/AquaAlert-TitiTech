@@ -23,6 +23,7 @@ export class AppView {
           ${this.navItem('statistics','▤','Estadísticas y exportación',state.route)}
           <button class="nav-item live-data-link ${state.route==='live'?'active':''}" data-action="open-live-data"><span class="nav-icon">◉</span><span>Escenario real · datos actuales</span></button>
           <a class="nav-item client-portal-link" href="client.html" target="_blank" rel="noopener"><span class="nav-icon">↗</span><span>Portal de clientes</span></a>
+          <a class="nav-item" href="/"><span class="nav-icon">⌂</span><span>Volver a portada</span></a>
         </nav>
         <section class="sidebar-scenario"><strong>SIMULACIONES ANA</strong><label><input type="radio" name="scenario-mode" data-action="scenario" value="real" ${state.scenario==='real'?'checked':''}> ANA histórico (2013)</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="improvement" ${state.scenario==='improvement'?'checked':''}> Mejora simulada</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="worst" ${state.scenario==='worst'?'checked':''}> Peor caso simulado</label><small>${state.scenario==='real'?'Base original ANA · sin modificar':`Simulación sobre copia de ANA · ${model.stations.length} puntos`}</small></section>
         <div class="sidebar-spacer"></div>
