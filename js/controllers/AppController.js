@@ -85,6 +85,7 @@ export class AppController {
   handleChange(event) {
     if (event.target.matches('[data-action="scenario"]')) { this.model.setScenario(event.target.value); return; }
     if (event.target.matches('[data-action="rule-station"]')) { this.model.setState({ selectedRuleStation:event.target.value }); return; }
+    if (event.target.matches('[data-action="chart-station"]')) { this.model.setState({ selectedRuleStation:event.target.value }); return; }
     if (event.target.matches('[data-action="rule-parameter"]')) { this.model.setState({ selectedRuleParameter:event.target.value }); return; }
     if (event.target.matches('[data-action="station-filter"]')) this.model.setState({ stationFilter:event.target.value });
     else if (event.target.matches('[data-action="historical-dataset"]')) this.model.setHistoricalDataset(event.target.value);

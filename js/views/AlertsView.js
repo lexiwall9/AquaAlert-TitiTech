@@ -23,3 +23,25 @@ export class AlertsView {
     return `<aside class="panel rules-panel"><header><h2>Reglas AquaAlert</h2><b>${rules.length} UMBRALES</b></header><p>Son criterios de revisión del prototipo. La ANA es la fuente de las mediciones; estos umbrales no son reglas normativas de ANA ni escenarios.</p>${rules.map(rule=>`<article class="rule-card"><div><strong>${rule[0]}</strong><i class="green-bg"></i></div><b>${rule[1]}</b><p>${rule[2]}</p><footer>Aplicación: tamizaje operativo</footer></article>`).join('')}<a class="button soft wide" href="outputs/datos_completos_documento_ANA0003029/Base_completa_calidad_agua_Lago_Titicaca_ANA0003029.xlsx" download>Descargar base completa</a></aside>`;
   }
 }
+
+const renderBaseRules=AlertsView.prototype.rules;
+AlertsView.prototype.rules=function(model){
+  const html=renderBaseRules.call(this,model);
+  const total=6+model.state.customRules.length;
+  return html.replace("<h2>Reglas AquaAlert</h2><b>6 UMBRALES</b>",`<h2>Reglas aplicadas</h2><b>${total} REGLAS</b>`).replace("</header>",`</header>${this.ruleForm(model)}`);
+};
+AlertsView.prototype.ruleForm=function(model){
+  const fields=[["ph","pH",""],["oxygen","Oxígeno disuelto","mg/L"],["dbo","DBO5","mg/L"],["phosphorus","Fosfato","mg/L"],["nitrate","Nitrato","mg/L"],["nitrite","Nitrito","mg/L"],["turbidity","Turbiedad","NTU"],["temp","Temperatura","°C"],["conductivity","Conductividad","µS/cm"],["tds","Sólidos disueltos","mg/L"],["salinity","Salinidad","‰"],["cod","DQO","mg/L"],["oxygenSaturation","Saturación de oxígeno","%"],["coliformValue","Coliformes termotolerantes","NMP/100 mL"],["sulfate","Sulfato","mg/L"],["lead","Plomo","mg/L"],["copper","Cobre","mg/L"],["cadmium","Cadmio","mg/L"],["nickel","Níquel","mg/L"],["chromium","Cromo","mg/L"],["iron","Hierro","mg/L"]];
+  const station=model.stations.find(item=>item.id===(model.state.selectedRuleStation||model.stations[0]?.id));
+  const available=fields.filter(([key])=>Number.isFinite(station?.[key]));
+  const parameter=available.some(([key])=>key===model.state.selectedRuleParameter)?model.state.selectedRuleParameter:available[0]?.[0];
+  const definition=available.find(([key])=>key===parameter);
+  return `<section class="inline-rule-form" aria-label="Agregar regla personalizada"><h3>＋ Agregar regla personalizada</h3>
+    <label>Punto<select data-action="rule-station">${model.stations.map(item=>`<option value="${item.id}" ${item.id===station?.id?"selected":""}>${item.code} · ${item.name}</option>`).join("")}</select></label>
+    <label>Parámetro<select data-action="rule-parameter" ${available.length?"":"disabled"}>${available.map(([key,label])=>`<option value="${key}" ${key===parameter?"selected":""}>${label}</option>`).join("")}</select></label>
+    <small class="rule-current-value">${definition?`Lectura del escenario activo: <b>${model.formatNumber(station[definition[0]],4)} ${definition[2]}</b>`:"Este punto no tiene mediciones disponibles."}</small>
+    <div class="rule-input-row"><label>Condición<select data-action="rule-operator"><option value="gt">Mayor que (&gt;)</option><option value="lt">Menor que (&lt;)</option></select></label><label>Umbral<input data-action="rule-threshold" type="number" step="any" value="${model.state.ruleThreshold??8}" aria-label="Umbral numérico"></label></div>
+    <button class="button primary wide add-rule-button" data-action="add-rule" ${available.length?"":"disabled"}><span class="add-rule-icon" aria-hidden="true">+</span> Aplicar regla</button>
+    ${model.state.customRules.length?`<h3>Reglas personalizadas (${model.state.customRules.length})</h3><ul class="custom-rule-list">${model.state.customRules.map(rule=>`<li><span>${rule.stationCode} · ${rule.label} ${rule.operator==="gt"?">":"<"} ${rule.threshold} ${rule.unit}</span><button data-action="remove-rule" data-id="${rule.id}" aria-label="Eliminar regla">×</button></li>`).join("")}</ul>`:""}
+  </section>`;
+};

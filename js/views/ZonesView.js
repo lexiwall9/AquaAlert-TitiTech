@@ -23,3 +23,25 @@ export class ZonesView {
   kpi(label,value,headline,text,icon,tone){return `<article class="panel zone-kpi"><header><span>${label}</span><b class="${tone}">${icon}</b></header><strong class="${tone}">${value}</strong><h3>${headline}</h3><p>${text}</p><footer><span>Fuente histórica</span><span>ANA0003029</span></footer></article>`;}
   zoneCard(zone){return `<article class="panel critical-card ${zone.color}"><header><span>● ${zone.level.toUpperCase()}</span><b>△</b></header><h2>${zone.name}</h2><p>${zone.subtitle}</p><div class="fact-grid">${zone.facts.map(f=>`<div><small>${f[0]}</small><b>${f[1]}</b></div>`).join('')}</div><div class="dispersion-note"><b>Interpretación:</b> punto priorizado por combinación de parámetros; requiere validación con muestreo actual.</div><footer><span>Fuente ANA0003029</span><button data-action="view-station" data-id="${zone.stationId}">Ver en mapa ›</button></footer></article>`;}
 }
+
+const renderZonesWithChart=ZonesView.prototype.render;
+ZonesView.prototype.render=function(model){
+  const html=renderZonesWithChart.call(this,model);
+  return html.replace(/<article class="panel rule-builder">[\s\S]*?<\/article>(?=<article class="panel spectral-card">)/,this.parameterChart(model));
+};
+ZonesView.prototype.parameterChart=function(model){
+  const fields=[["ph","pH",""],["oxygen","Oxígeno disuelto","mg/L"],["dbo","DBO5","mg/L"],["phosphorus","Fosfato","mg/L"],["nitrate","Nitrato","mg/L"],["nitrite","Nitrito","mg/L"],["turbidity","Turbiedad","NTU"],["temp","Temperatura","°C"],["conductivity","Conductividad","µS/cm"],["tds","Sólidos disueltos","mg/L"],["salinity","Salinidad","‰"],["cod","DQO","mg/L"],["oxygenSaturation","Saturación de oxígeno","%"],["coliformValue","Coliformes termotolerantes","NMP/100 mL"],["sulfate","Sulfato","mg/L"],["lead","Plomo","mg/L"],["copper","Cobre","mg/L"],["cadmium","Cadmio","mg/L"],["nickel","Níquel","mg/L"],["chromium","Cromo","mg/L"],["iron","Hierro","mg/L"]];
+  const station=model.stations.find(item=>item.id===(model.state.selectedRuleStation||model.stations[0]?.id));
+  const available=fields.filter(([key])=>Number.isFinite(station?.[key]));
+  const bars=available.map(([key,label,unit])=>{
+    const value=station[key];
+    const maximum=Math.max(...model.stations.map(item=>item[key]).filter(Number.isFinite));
+    const width=maximum>0?Math.max(2,Math.min(100,value/maximum*100)):0;
+    return `<div class="parameter-bar-row" role="listitem"><div class="parameter-bar-label"><span>${label}</span><b>${model.formatNumber(value,4)} ${unit}</b></div><div class="parameter-bar-track" role="img" aria-label="${label}: ${model.formatNumber(value,4)} ${unit}; ${model.formatNumber(width,0)}% del máximo entre estaciones"><span style="width:${width}%"></span></div></div>`;
+  }).join("");
+  return `<article class="panel parameter-chart-card"><header><h2>Mediciones del punto</h2><span class="tag soft">ANA0003029</span></header>
+    <label>Estación<select data-action="chart-station">${model.stations.map(item=>`<option value="${item.id}" ${item.id===station?.id?"selected":""}>${item.code} · ${item.name}</option>`).join("")}</select></label>
+    <p class="parameter-chart-caption">${station?.code||"Punto"} · ${station?.name||""} · ${model.state.scenario==="real"?"datos ANA históricos":"escenario simulado"}</p>
+    <div class="parameter-bar-chart" role="list" aria-label="Gráfica de valores de parámetros medidos">${bars||"<p>Este punto no tiene mediciones disponibles.</p>"}</div>
+    <small class="parameter-chart-note">Cada barra se compara con el máximo publicado de ese mismo parámetro entre estaciones. Se conservan las unidades originales.</small></article>`;
+};
