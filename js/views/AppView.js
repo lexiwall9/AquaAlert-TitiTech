@@ -10,8 +10,7 @@ export class AppView {
     this.root.innerHTML = `
       <aside class="sidebar ${state.mobileMenuOpen ? 'is-open' : ''}" aria-label="Navegación principal">
         <a class="brand" href="#dashboard" data-route="dashboard" aria-label="AquaAlert inicio">
-          <span class="brand-mark">≋</span>
-          <span><strong>AquaAlert <em>TITICACA</em></strong><small>IoT & GIS Telemetry</small></span>
+          <img class="admin-brand-logo" src="assets/images/aquaalert-titicaca-logo.png" alt="AquaAlert Titicaca">
         </a>
         <p class="brand-caption">Titicaca Monitor Tech · Datos para un lago vivo</p>
         <nav class="main-nav">

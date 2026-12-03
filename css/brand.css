@@ -1,0 +1,7 @@
+.landing-brand-logo,.admin-brand-logo,.client-brand-logo{display:block;flex:0 0 auto;object-fit:contain;padding:2px 7px;border-radius:7px;background:#fff}
+.landing-brand-logo{width:174px;height:60px}
+.landing-footer .landing-brand-logo{width:152px;height:52px}
+.admin-brand-logo,.client-brand-logo{width:166px;height:58px}
+@media(max-width:720px){.landing-brand-logo{width:148px;height:52px}}
+@media(max-width:560px){.client-brand-logo{width:134px;height:48px}.landing-footer .landing-brand-logo{width:138px;height:48px}}
+@media(max-width:390px){.landing-brand-logo{width:125px;height:46px}.client-brand-logo{width:118px;height:44px}}
