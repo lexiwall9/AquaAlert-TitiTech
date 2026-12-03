@@ -21,7 +21,7 @@ export class AppView {
           ${this.navItem('alerts','♢','Hallazgos',state.route,state.notifications ? String(state.notifications) : '')}
           ${this.navItem('zones','△','Puntos prioritarios',state.route,String(model.criticalZones.length || ''))}
         </nav>
-        <section class="sidebar-scenario"><strong>ESCENARIOS DE VISUALIZACIÓN</strong><label><input type="radio" name="scenario-mode" data-action="scenario" value="real" ${state.scenario==='real'?'checked':''}> Datos reales ANA</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="improvement" ${state.scenario==='improvement'?'checked':''}> Mejora</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="worst" ${state.scenario==='worst'?'checked':''}> Peor caso</label><small>${state.scenario==='real'?'Modo real activo':`Simulación activa · ${model.stations.length} puntos`}</small></section>
+        <section class="sidebar-scenario"><strong>ESCENARIOS DE VISUALIZACIÓN</strong><label><input type="radio" name="scenario-mode" data-action="scenario" value="real" ${state.scenario==='real'?'checked':''}> ANA real histórica (2013)</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="improvement" ${state.scenario==='improvement'?'checked':''}> Mejora simulada</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="worst" ${state.scenario==='worst'?'checked':''}> Peor caso simulado</label><small>${state.scenario==='real'?'Datos originales ANA · sin modificar':`Simulación sobre copia de ANA · ${model.stations.length} puntos`}</small></section>
         <div class="sidebar-spacer"></div>
         <section class="bio-card">
           <strong>◒ COMPROMISO BIÓSFERA</strong>
