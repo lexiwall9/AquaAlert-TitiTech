@@ -43,7 +43,7 @@ module.exports = async function liveData(req, res) {
   };
 
   const [weatherResult, satelliteResult] = await Promise.allSettled([
-    fetch(weatherUrl, { headers: { Accept: "application/json" } }).then(async response => {
+    fetch(weatherUrl, { signal:AbortSignal.timeout(12000), headers: { Accept: "application/json" } }).then(async response => {
       if (!response.ok) throw new Error(`Open-Meteo respondió ${response.status}.`);
       const json = await response.json();
       const payloads = Array.isArray(json) ? json : [json];
@@ -56,7 +56,7 @@ module.exports = async function liveData(req, res) {
         };
       });
     }),
-    fetch(STAC_URL, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/geo+json" }, body: JSON.stringify(stacRequest) }).then(async response => {
+    fetch(STAC_URL, { signal:AbortSignal.timeout(12000), method: "POST", headers: { "Content-Type": "application/json", Accept: "application/geo+json" }, body: JSON.stringify(stacRequest) }).then(async response => {
       if (!response.ok) throw new Error(`Catálogo STAC respondió ${response.status}.`);
       const catalog = await response.json();
       const item = catalog.features?.[0];
@@ -72,8 +72,8 @@ module.exports = async function liveData(req, res) {
 
   return send(res, 200, {
     requestedAt,
-    weather: weatherResult.status === "fulfilled" ? { source: "Open-Meteo · modelo meteorológico", values: weatherResult.value, error: "" } : { source: "Open-Meteo · modelo meteorológico", values: [], error: weatherResult.reason?.message || "No se pudo consultar el pronóstico." },
-    sentinel2: satelliteResult.status === "fulfilled" ? { source: "Copernicus STAC · Sentinel-2 L2A", item: satelliteResult.value, error: "" } : { source: "Copernicus STAC · Sentinel-2 L2A", item: null, error: satelliteResult.reason?.message || "No se pudo consultar el catálogo." },
+    weather: weatherResult.status === "fulfilled" ? { source: "Open-Meteo · modelo meteorológico", values: weatherResult.value, error: "" } : { source: "Open-Meteo · modelo meteorológico", values: [], error: weatherResult.reason?.name === "TimeoutError" ? "Open-Meteo excedió el tiempo de espera." : weatherResult.reason?.message || "No se pudo consultar el pronóstico." },
+    sentinel2: satelliteResult.status === "fulfilled" ? { source: "Copernicus STAC · Sentinel-2 L2A", item: satelliteResult.value, error: "" } : { source: "Copernicus STAC · Sentinel-2 L2A", item: null, error: satelliteResult.reason?.name === "TimeoutError" ? "El catálogo Copernicus excedió el tiempo de espera." : satelliteResult.reason?.message || "No se pudo consultar el catálogo." },
     ana: { source: "ANA0003029 · II Crucero Hidroquímico", from: "2013-10-23", to: "2013-11-06", campaign: "II Crucero Hidroquímico 2013" },
     satelliteWindow: { from: since.slice(0, 10), to: until.slice(0, 10) }
   });

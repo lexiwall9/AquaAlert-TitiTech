@@ -52,3 +52,20 @@ python -m http.server 8080 --bind 127.0.0.1
 ```
 
 Después abra `http://127.0.0.1:8080`.
+
+## Validación y funcionamiento del mapa
+
+- Los mapas comparten un único gestor de Leaflet: conservan su instancia, vista y mosaicos al actualizar controles, notificaciones y fichas. Al cambiar el tamaño de pantalla se encuadran los 29 puntos.
+- El zoom máximo es 10, la resolución máxima de los mosaicos locales. El desplazamiento queda dentro de su cobertura. Una base regional de cuatro mosaicos cubre los márgenes de pantallas anchas. La rueda del ratón desplaza la página; el acercamiento se controla con los botones del mapa.
+- Las consultas meteorológicas se reutilizan durante cinco minutos y las imágenes satelitales durante diez. Las solicitudes simultáneas se agrupan; “Actualizar” fuerza una consulta. Los errores se muestran y permiten reintentar, sin generar solicitudes en cada cambio de interfaz.
+- La base ANA se revalida por HTTP y puede abrirse en memoria si IndexedDB está bloqueado. Si la descarga falla, se intenta leer la copia previamente guardada. La huella del JSON completo detecta correcciones de datos aunque no cambie el PDF fuente.
+- Los parámetros y unidades de reglas, gráficas y reportes proceden de un catálogo compartido. Las reglas generales rechazan umbrales vacíos o duplicados. Un fallo al guardar no se presenta como una operación exitosa.
+
+Pruebas reproducibles con Node 22 o posterior:
+
+```powershell
+node --test tests/core.mjs
+node tests/browser.cjs
+```
+
+La segunda prueba requiere Playwright y un navegador instalado (Edge en Windows; Chromium en otros sistemas). Puede seleccionarse otro canal con `PLAYWRIGHT_CHANNEL`. Inicia y cierra un servidor local, utiliza respuestas de prueba para las APIs y comprueba los portales, reglas, escenarios, exportaciones CSV/PNG, navegación, mapas móviles y recursos ausentes. Las capturas quedan en `tests/artifacts/`, excluidas del repositorio. Las pruebas no certifican la disponibilidad de proveedores externos ni la configuración de pagos o credenciales de producción.

@@ -36,7 +36,7 @@ document.addEventListener("click",async event=>{
     button.disabled=true;
     checkoutStatus.textContent="Revisando el medio de pago…";
     try{
-      const response=await fetch("/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({plan:selectedPlan,period:billingPeriod()})});
+      const response=await fetch("/api/checkout",{signal:AbortSignal.timeout(15000),method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({plan:selectedPlan,period:billingPeriod()})});
       const result=await response.json();
       if(!response.ok||!result.url)throw new Error(result.message||"El pago en línea aún no está configurado para este plan.");
       const paymentUrl=new URL(result.url);

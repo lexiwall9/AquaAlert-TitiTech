@@ -1,3 +1,4 @@
+import { PARAMETER_DEFINITIONS } from "../data/Parameters.js";
 import { AquaDatabase } from '../data/AquaDatabase.js';
 
 /** Estado y cálculos derivados de la base histórica ANA0003029. */
@@ -7,7 +8,7 @@ export class AquaModel {
       route:'dashboard', query:'', stationFilter:'all', incidentFilter:'all',
       selectedStation:'', notifications:0, notificationOpen:false, referenceOpen:false, mobileMenuOpen:false,
       historicalDataset:'all', historicalParameter:'all', historicalStatus:'all',
-      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', selectedRuleParameter:'ph', selectedStatsParameter:'ph', ruleThreshold:'8', customRules:this.readSavedRules()
+      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', selectedRuleParameter:'ph', selectedStatsParameter:'ph', ruleThreshold:'8', ruleOperator:'gt', customRules:this.readSavedRules()
     };
     this.currentData = null;
     this.currentDataLoading = false;
@@ -119,7 +120,6 @@ export class AquaModel {
         dbo:this.stations.map(station => station.dbo).filter(Number.isFinite)
       }
     };
-    this.state.notifications = this.alerts.filter(alert => alert.level === 'critical').length;
     this.applyScenario();
   }
 
@@ -130,32 +130,45 @@ export class AquaModel {
   }
 
   addRule({ parameter, operator, threshold }) {
-    const definitions={ph:{label:'pH',unit:''},oxygen:{label:'Oxígeno disuelto',unit:'mg/L'},dbo:{label:'DBO5',unit:'mg/L'},phosphorus:{label:'Fosfato',unit:'mg/L'},nitrate:{label:'Nitrato',unit:'mg/L'},nitrite:{label:'Nitrito',unit:'mg/L'},turbidity:{label:'Turbiedad',unit:'NTU'},temp:{label:'Temperatura',unit:'°C'},conductivity:{label:'Conductividad',unit:'µS/cm'},tds:{label:'Sólidos disueltos',unit:'mg/L'},salinity:{label:'Salinidad',unit:'‰'},cod:{label:'DQO',unit:'mg/L'},oxygenSaturation:{label:'Saturación de oxígeno',unit:'%'},coliformValue:{label:'Coliformes termotolerantes',unit:'NMP/100 mL'},sulfate:{label:'Sulfato',unit:'mg/L'},lead:{label:'Plomo',unit:'mg/L'},copper:{label:'Cobre',unit:'mg/L'},cadmium:{label:'Cadmio',unit:'mg/L'},nickel:{label:'Níquel',unit:'mg/L'},chromium:{label:'Cromo',unit:'mg/L'},iron:{label:'Hierro',unit:'mg/L'}};
-    const definition=definitions[parameter], limit=Number(threshold);
-    if (!definition || !this.stations.some(station=>Number.isFinite(station[parameter])) || !Number.isFinite(limit) || !['gt','lt'].includes(operator)) return false;
+    const definition=PARAMETER_DEFINITIONS[parameter], limit=Number(threshold);
+    this.ruleError='';
+    if(!definition||!this.stations.some(station=>Number.isFinite(station[parameter]))||threshold===null||threshold===undefined||String(threshold).trim()===''||!Number.isFinite(limit)||!['gt','lt'].includes(operator)){
+      this.ruleError='Selecciona un parámetro disponible y un umbral numérico válido.';return false;
+    }
+    if(this.state.customRules.some(rule=>rule.parameter===parameter&&rule.operator===operator&&rule.threshold===limit)){
+      this.ruleError='Esta regla ya existe. No se agregó un duplicado.';return false;
+    }
     const id=globalThis.crypto?.randomUUID?.()||`CUSTOM-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
-    this.state.customRules=[...this.state.customRules,{id:`CUSTOM-${id}`,parameter,label:definition.label,unit:definition.unit,operator,threshold:limit,scope:'all'}];
-    this.persistSavedRules();
+    const previous=this.state.customRules;
+    this.state.customRules=[...previous,{id:`CUSTOM-${id}`,parameter,label:definition.label,unit:definition.unit,operator,threshold:limit,scope:'all'}];
+    if(!this.persistSavedRules()){this.state.customRules=previous;return false;}
     this.buildAlerts();
     this.refreshPriorities();
     this.notify();
     return true;
   }
 
-  removeRule(id) { this.state.customRules=this.state.customRules.filter(rule=>rule.id!==id); this.persistSavedRules(); this.buildAlerts(); this.refreshPriorities(); this.notify(); }
+  removeRule(id) {
+    const previous=this.state.customRules;
+    this.state.customRules=previous.filter(rule=>rule.id!==id);
+    if(!this.persistSavedRules()){this.state.customRules=previous;return false;}
+    this.buildAlerts();this.refreshPriorities();this.notify();return true;
+  }
 
   readSavedRules() {
     try {
       const raw=globalThis.localStorage?.getItem('aquaalert-custom-rules-v1');
       const stored=raw?JSON.parse(raw):[];
       if(!Array.isArray(stored))return [];
-      return stored.filter(rule=>rule&&typeof rule.id==='string'&&typeof rule.parameter==='string'&&['gt','lt'].includes(rule.operator)&&Number.isFinite(Number(rule.threshold)))
-        .map(({id,parameter,label,unit,operator,threshold})=>({id,parameter,label:String(label||parameter),unit:String(unit||''),operator,threshold:Number(threshold),scope:'all'}));
+      const seen=new Set();
+      return stored.filter(rule=>rule&&typeof rule.id==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(rule.id)&&Object.hasOwn(PARAMETER_DEFINITIONS,rule.parameter)&&['gt','lt'].includes(rule.operator)&&rule.threshold!==null&&String(rule.threshold).trim()!==''&&Number.isFinite(Number(rule.threshold)))
+        .filter(rule=>{const key=`${rule.parameter}:${rule.operator}:${Number(rule.threshold)}`;if(seen.has(key))return false;seen.add(key);return true;})
+        .map(({id,parameter,operator,threshold})=>({id,parameter,label:PARAMETER_DEFINITIONS[parameter].label,unit:PARAMETER_DEFINITIONS[parameter].unit,operator,threshold:Number(threshold),scope:'all'}));
     } catch { return []; }
   }
 
   persistSavedRules() {
-    try { globalThis.localStorage?.setItem('aquaalert-custom-rules-v1',JSON.stringify(this.state.customRules)); } catch {}
+    try { globalThis.localStorage.setItem('aquaalert-custom-rules-v1',JSON.stringify(this.state.customRules));return true; } catch {this.ruleError='No se pudo guardar la regla en este navegador.';return false;}
   }
 
   refreshPriorities() {
@@ -181,7 +194,6 @@ export class AquaModel {
     this.analysis.statusCounts = this.stations.reduce((c,s)=>({ ...c,[s.status]:c[s.status]+1 }),{good:0,regular:0,critical:0});
     this.analysis.averageIca = Number(this.average(this.stations.map(s=>s.ica)).toFixed(1));
     this.analysis.series = { temperature:this.stations.map(s=>s.temp).filter(Number.isFinite), ph:this.stations.map(s=>s.ph).filter(Number.isFinite), oxygen:this.stations.map(s=>s.oxygen).filter(Number.isFinite), dbo:this.stations.map(s=>s.dbo).filter(Number.isFinite) };
-    this.state.notifications = this.alerts.filter(a=>a.level==='critical').length;
   }
 
   buildMetrics() {
@@ -227,6 +239,7 @@ export class AquaModel {
       });
     });
     const order = { critical:0, warning:1, info:2 };
+    this.state.notifications=alerts.filter(alert=>alert.level==='critical').length;
     this.alerts = alerts.sort((a,b) => order[a.level] - order[b.level] || a.stationCode.localeCompare(b.stationCode, undefined, { numeric:true }));
   }
 

@@ -94,6 +94,7 @@ module.exports = async function copernicus(req, res) {
 
   try {
     const tokenResponse = await fetch(TOKEN_URL, {
+      signal:AbortSignal.timeout(12000),
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret })
@@ -109,6 +110,7 @@ module.exports = async function copernicus(req, res) {
       evalscript: layer.script
     };
     const imageResponse = await fetch(PROCESS_URL, {
+      signal:AbortSignal.timeout(18000),
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "image/png" },
       body: JSON.stringify(request)
@@ -116,7 +118,7 @@ module.exports = async function copernicus(req, res) {
     if (!imageResponse.ok) {
       const detail = await imageResponse.text();
       console.error("Copernicus Process API error", imageResponse.status, detail.slice(0, 500));
-      return json(res, imageResponse.status === 401 ? 502 : 502, { error: "Copernicus no pudo generar esta capa. Intenta con otra fecha o revisa la disponibilidad del producto." });
+      return json(res, 502, { error: "Copernicus no pudo generar esta capa. Intenta con otra fecha o revisa la disponibilidad del producto." });
     }
     res.statusCode = 200;
     res.setHeader("Content-Type", "image/png");

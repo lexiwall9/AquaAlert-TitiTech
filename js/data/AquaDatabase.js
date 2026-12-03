@@ -14,7 +14,10 @@ export class AquaDatabase {
     if (this.db) return Promise.resolve(this.db);
     return new Promise((resolve, reject) => {
       const request = indexedDB.open(this.name, this.version);
-      request.onerror = () => reject(request.error);
+      let settled=false;
+      const timeout=setTimeout(()=>{settled=true;reject(new Error('IndexedDB no está disponible.'));},3000);
+      request.onerror = () => {clearTimeout(timeout);settled=true;reject(request.error);};
+      request.onblocked = () => {clearTimeout(timeout);settled=true;reject(new Error('IndexedDB está bloqueado por otra ventana.'));};
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains('metadata')) db.createObjectStore('metadata', { keyPath:'id' });
@@ -32,7 +35,13 @@ export class AquaDatabase {
         }
         if (!db.objectStoreNames.contains('auxiliary')) db.createObjectStore('auxiliary', { keyPath:'id' });
       };
-      request.onsuccess = () => { this.db = request.result; resolve(this.db); };
+      request.onsuccess = () => {
+        clearTimeout(timeout);
+        if(settled){request.result.close();return;}
+        this.db=request.result;
+        this.db.onversionchange=()=>{this.db?.close();this.db=null;};
+        resolve(this.db);
+      };
     });
   }
 
@@ -52,7 +61,7 @@ export class AquaDatabase {
   }
 
   async fetchSource() {
-    const response = await fetch('assets/data/ana0003029.json', { cache:'no-store' });
+    const response = await fetch('assets/data/ana0003029.json', { cache:'no-cache', signal:AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error(`No se pudo cargar la base histórica (${response.status}).`);
     return response.json();
   }
@@ -64,10 +73,26 @@ export class AquaDatabase {
   }
 
   async initialize() {
-    const source = await this.fetchSource();
-    const current = await this.getMetadata();
-    if (!current || current.source_sha256 !== source.metadata.source_sha256) await this.replaceAll(source);
-    return this.readAll();
+    let source;
+    try{source=await this.fetchSource();}
+    catch(error){
+      try{const saved=await this.readAll();if(saved.metadata&&saved.results.length)return saved;}catch{}
+      throw error;
+    }
+    // Use the fetched data even when private mode/quota prevents IndexedDB writes.
+    const normalized={...source,
+      results:source.results.map((row,index)=>({id:index+1,...row})),
+      points:source.points.map((row,index)=>({id:index+1,...row})),
+      pressures:Object.entries(source.pressures).flatMap(([type,rows])=>rows.map((row,index)=>({id:`${type}:${index+1}`,type,...row}))),
+      auxiliary:{parameters:source.parameters,...source.auxiliary}
+    };
+    try{
+      const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(source)));
+      const fingerprint=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+      const current=await this.getMetadata();
+      if(current?.import_sha256!==fingerprint)await this.replaceAll({...source,metadata:{...source.metadata,import_sha256:fingerprint}});
+    }catch{ /* Reading data does not require permission to persist it locally. */ }
+    return normalized;
   }
 
   async replaceAll(source) {
