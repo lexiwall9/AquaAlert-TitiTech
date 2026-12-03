@@ -54,7 +54,7 @@ export class AppController {
 
   handleClick(event) {
     const routeTarget = event.target.closest('[data-route]');
-    if (routeTarget) { event.preventDefault(); const route=routeTarget.dataset.route; history.pushState(null,'',`#${route}`); this.model.setRoute(route); return; }
+    if (routeTarget) { event.preventDefault(); const route=routeTarget.dataset.route; if(this.model.state.notificationOpen)this.model.state.notificationOpen=false; history.pushState(null,'',`#${route}`); this.model.setRoute(route); return; }
     const filterTarget = event.target.closest('[data-incident-filter]');
     if (filterTarget) { this.model.setIncidentFilter(filterTarget.dataset.incidentFilter); return; }
     const stationRow = event.target.closest('[data-action="view-station"]');
@@ -68,6 +68,8 @@ export class AppController {
       this.model.state.scenario='real'; this.model.applyScenario();
       history.pushState(null,'','#live'); this.model.setRoute('live'); this.refreshLiveData();
     }
+    else if (action === 'toggle-alert-notifications') this.model.setState({notificationOpen:!this.model.state.notificationOpen});
+    else if (action === 'close-alert-notifications') this.model.setState({notificationOpen:false});
     else if (action === 'refresh-live-data') this.refreshLiveData();
     else if (action === 'toggle-menu') this.model.toggleMobileMenu();
     else if (action === 'add-rule') {
@@ -104,7 +106,13 @@ export class AppController {
   }
 
   handleChange(event) {
-    if (event.target.matches('[data-action="scenario"]')) { this.model.setScenario(event.target.value); return; }
+    if (event.target.matches('[data-action="scenario"]')) {
+      const nextScenario=event.target.value;
+      const wasOnLivePage=this.model.state.route==='live';
+      this.model.setScenario(nextScenario);
+      if(wasOnLivePage&&nextScenario!=='real'){history.pushState(null,'','#dashboard');this.model.setRoute('dashboard');}
+      return;
+    }
     if (event.target.matches('[data-action="live-satellite-layer"]')) { this.liveSatelliteLayer=event.target.value; this.requestLiveSatelliteLayer(); return; }
     if (event.target.matches('[data-action="rule-station"]')) { this.model.setState({ selectedRuleStation:event.target.value }); return; }
     if (event.target.matches('[data-action="chart-station"]')) { this.model.setState({ selectedRuleStation:event.target.value }); return; }
@@ -161,7 +169,10 @@ export class AppController {
     stations.forEach(station => {
       const color = id==='live-map'?'#087e91':station.status==='critical'?'#c72026':station.status==='regular'?'#168bc0':'#007c72';
       const icon = L.divIcon({ className:'aqua-marker-wrap', html:`<button class="aqua-marker" data-action="select-rule-station" data-id="${station.id}" style="--marker:${color}" title="${station.name} · ICA ${station.ica}">${station.code}</button>`, iconSize:[40,40], iconAnchor:[20,20] });
-      const marker = L.marker([station.lat,station.lng], { icon }).addTo(map).bindPopup(`<strong>${station.code}</strong><br>${station.name}<br>Índice operativo: ${station.ica}/100<br>${station.period}`);
+      const localWeather=id==='live-map'?this.liveData?.weather?.values?.find(item=>item.id===station.id):null;
+      const liveReading=localWeather?.current;
+      const popupContent=id==='live-map'?`<strong>${station.code} · ${station.name}</strong><br><small>Referencia ANA · ${station.period}</small>${liveReading?`<hr><b>Open-Meteo · modelo por ubicación</b><br>Hora válida: ${liveReading.time||'sin fecha'}<br>Temperatura del aire: ${this.model.formatNumber(liveReading.temperature_2m,1)} °C<br>Humedad: ${this.model.formatNumber(liveReading.relative_humidity_2m,0)} %<br>Precipitación: ${this.model.formatNumber(liveReading.precipitation,1)} mm<br>Viento: ${this.model.formatNumber(liveReading.wind_speed_10m,1)} km/h`:'<br>Clima modelado: esperando actualización de fuentes.'}`:`<strong>${station.code}</strong><br>${station.name}<br>Índice operativo: ${station.ica}/100<br>${station.period}`;
+      const marker = L.marker([station.lat,station.lng], { icon }).addTo(map).bindPopup(popupContent);
       marker.on('click', () => { if (id === 'main-map') this.model.selectStation(station.id); });
       if (criticalOnly && station.status === 'critical') L.circle([station.lat,station.lng], { radius:2200, color:'#c72026', fillColor:'#e74348', fillOpacity:.16, weight:2 }).addTo(map);
     });
