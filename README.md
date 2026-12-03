@@ -23,6 +23,8 @@ Los planes presentan precios mensuales/anuales y una incorporación inicial. Par
 
 Cada enlace debe cobrar la tarifa del plan y su incorporación inicial correspondiente. Sin esos enlaces, la ventana de compra explica que el pago está pendiente de configuración y no intenta cobrar.
 
+En **Portal de clientes → Planes y acceso**, el usuario puede elegir modalidad mensual/anual, iniciar una prueba de 7 días o continuar al checkout seguro del plan. En esta versión de prototipo, la prueba se conserva una vez en el `localStorage` de ese navegador para demostrar el flujo; no es una cuenta ni una suscripción verificada en servidor y no se sincroniza entre dispositivos. Para habilitar suscripciones reales con acceso ligado a la cuenta, hace falta agregar autenticación, almacenamiento de suscripciones y confirmación del proveedor de pagos (webhook).
+
 ## Capas satelitales Copernicus
 
 El portal de clientes incluye capas Sentinel‑2 (color natural, extensión de agua y proxies visuales de turbidez/clorofila), Sentinel‑3 OLCI (clorofila y sólidos suspendidos) y temperatura del agua LSWT de Copernicus Land Monitoring Service (1 km, cada 10 días). Los marcadores de las estaciones ANA se dibujan sobre la capa seleccionada. La cobertura satelital no es continua: la aplicación consulta una ventana de los últimos 45 días y la disponibilidad depende de las pasadas, nubes y producto.

@@ -4,6 +4,13 @@ import { downloadBarChartPng } from "./StatisticsExport.js";
 import { LiveDataView } from "./views/LiveDataView.js";
 
 const STORAGE_KEY="aquaalert-client-watchlist-v1";
+const TRIAL_KEY="aquaalert-client-trial-v1";
+const PLAN_CATALOG={
+  academic:{name:"Académico",monthly:49,annual:490,onboarding:50,users:5,points:10,features:["Carga CSV y visualización en mapa","Series y exportación de datos"]},
+  institutional:{name:"Institucional",monthly:99,annual:990,onboarding:100,users:15,points:50,features:["Roles y alertas operativas","Acceso a API básica"]},
+  regional:{name:"Regional",monthly:199,annual:1990,onboarding:200,users:40,points:200,features:["Múltiples proyectos","Soporte prioritario"]}
+};
+const TRIAL_DAYS=7;
 const model=new AquaModel();
 const root=document.querySelector("#client-root");
 let route="overview";
@@ -17,6 +24,9 @@ let selectedSatelliteLayer="base";
 let clientLiveData=null;
 let clientLiveLoading=false;
 let clientLiveError="";
+let clientTrial=readTrial();
+let selectedPlanPeriod="monthly";
+let checkoutBusy=false;
 const liveDataView=new LiveDataView();
 await model.initializeHistoricalData();
 const stations=model.realStations.length?model.realStations:model.stations;
@@ -25,6 +35,9 @@ savedPointIds=savedPointIds.filter(id=>stations.some(station=>station.id===id));
 draftPointIds=new Set(savedPointIds);
 
 function readWatchlist(){try{const value=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");return Array.isArray(value)?value.filter(id=>typeof id==="string"):[];}catch{return[];}}
+function readTrial(){try{const value=JSON.parse(localStorage.getItem(TRIAL_KEY)||"null");return value&&PLAN_CATALOG[value.plan]&&Number.isFinite(Date.parse(value.startedAt))&&Number.isFinite(Date.parse(value.endsAt))?value:null;}catch{return null;}}
+function trialStatus(){if(!clientTrial)return "none";return Date.now()<Date.parse(clientTrial.endsAt)?"active":"expired";}
+function formatDate(value){return new Date(value).toLocaleDateString("es-PE",{dateStyle:"long",timeZone:"America/Lima"});}
 function watchedStations(){return savedPointIds.map(id=>stations.find(station=>station.id===id)).filter(Boolean);}
 function pointAlerts(ids=savedPointIds){return model.alerts.filter(alert=>ids.includes(alert.station));}
 function paramList(station){return STATISTICAL_PARAMETERS.filter(item=>!item.unavailable&&Number.isFinite(station?.[item.field]));}
@@ -35,20 +48,29 @@ function render(){
   clientMap?.remove();clientMap=null;
   satelliteOverlay=null;
   const activeAlerts=pointAlerts();
-  root.innerHTML=`<header class="client-header"><a class="client-brand" href="client.html"><span class="brand-mark">≋</span><span><b>AquaAlert <em>TITICACA</em></b><small>Panel de consulta para clientes</small></span></a><div class="client-header-right"><span>SOLO LECTURA</span><small>Campaña ANA · ${model.analysis.period}</small><a class="client-return-home" href="/">Cambiar portal ↗</a></div></header>
-    <div class="client-workspace"><aside class="client-sidebar"><div class="client-side-label">MI ESPACIO</div>${nav("overview","▦","Resumen")}${nav("real","◉","Escenario real · datos actuales")}${nav("map","⌖","Mapa de puntos")}${nav("station","◉","Detalle de estación")}${nav("watchlist","☆","Mis puntos",savedPointIds.length)}${nav("alerts","♢","Alertas",activeAlerts.length)}<div class="client-sidebar-note"><b>Fuente</b><p>ANA0003029<br>II Crucero Hidroquímico</p><small>${model.analysis.period} · profundidad 20%</small></div></aside>
+  const currentTrial=trialStatus();
+  const accessLabel=currentTrial==="active"?`PRUEBA ${PLAN_CATALOG[clientTrial.plan]?.name||"ACTIVA"}`:currentTrial==="expired"?"PRUEBA FINALIZADA":"ACCESO DE DEMOSTRACIÓN";
+  root.innerHTML=`<header class="client-header"><a class="client-brand" href="client.html"><span class="brand-mark">≋</span><span><b>AquaAlert <em>TITICACA</em></b><small>Panel de consulta para clientes</small></span></a><div class="client-header-right"><span>${accessLabel}</span><small>Campaña ANA · ${model.analysis.period}</small><a class="client-return-home" href="/">Cambiar portal ↗</a></div></header>
+    <div class="client-workspace"><aside class="client-sidebar"><div class="client-side-label">MI ESPACIO</div>${nav("overview","▦","Resumen")}${nav("real","◉","Escenario real · datos actuales")}${nav("map","⌖","Mapa de puntos")}${nav("station","◉","Detalle de estación")}${nav("watchlist","☆","Mis puntos",savedPointIds.length)}${nav("alerts","♢","Alertas",activeAlerts.length)}${nav("plans","◇","Planes y acceso")}${trialStatus()==="active"?`<div class="client-sidebar-trial"><b>Prueba activa</b><small>Hasta ${formatDate(clientTrial.endsAt)}</small></div>`:""}<div class="client-sidebar-note"><b>Fuente</b><p>ANA0003029<br>II Crucero Hidroquímico</p><small>${model.analysis.period} · profundidad 20%</small></div></aside>
       <main class="client-main">${pageContent(activeAlerts)}</main></div>
     <footer class="client-footer">AquaAlert Titicaca · Datos históricos ANA · El portal no genera avisos en tiempo real.</footer><div id="client-toast" class="client-toast" role="status" aria-live="polite"></div>`;
   if(root.querySelector("#client-map"))requestAnimationFrame(initializeMap);
 }
 function nav(key,icon,label,count=0){return `<button class="client-nav-link ${route===key?"active":""}" data-action="client-route" data-route="${key}"><span>${icon}</span><span>${label}</span>${count?`<b>${count}</b>`:""}</button>`;}
 function pageContent(activeAlerts){
+  if(route==="plans")return renderPlansPage();
   if(route==="real")return renderRealPage();
   if(route==="map")return renderMapPanel("Mapa de estaciones","Las 29 estaciones del ANA. Abre un marcador para consultar el punto o añadirlo a tu selección.");
   if(route==="station")return renderStationPage();
   if(route==="watchlist")return renderWatchlistPage();
   if(route==="alerts")return renderAlertsPage(activeAlerts);
   return renderSummaryPage(activeAlerts);
+}
+function renderPlansPage(){
+  const status=trialStatus();
+  const trialBanner=status==="active"?`<aside class="client-trial-banner active"><b>Tu prueba gratuita está activa</b><span>Plan ${xml(PLAN_CATALOG[clientTrial.plan]?.name||"")} · acceso hasta ${formatDate(clientTrial.endsAt)}.</span></aside>`:status==="expired"?`<aside class="client-trial-banner expired"><b>Tu periodo de prueba terminó</b><span>Puedes elegir un plan para continuar con el servicio.</span></aside>`:`<aside class="client-trial-banner"><b>Prueba gratuita de ${TRIAL_DAYS} días</b><span>Actívala para probar AquaAlert. La solicitud se guarda en este navegador.</span></aside>`;
+  const prices=Object.entries(PLAN_CATALOG).map(([key,plan],index)=>{const price=selectedPlanPeriod==="annual"?plan.annual:plan.monthly;const period=selectedPlanPeriod==="annual"?"año":"mes";const selected=clientTrial?.plan===key;const locked=status!=="none";return `<article class="client-plan-card ${index===1?"featured":""}"><div class="client-plan-kicker">${["01 / EDUCACIÓN","02 / ORGANIZACIONES","03 / CUENCAS"][index]}</div><h2>${plan.name}</h2><p>${plan.users} usuarios · ${plan.points} puntos</p><div class="client-plan-price">S/ ${price.toLocaleString("es-PE")} <small>/ ${period}</small></div><small class="client-plan-setup">+ S/ ${plan.onboarding} de incorporación única</small><ul>${plan.features.map(item=>`<li>${xml(item)}</li>`).join("")}</ul><button class="button primary client-plan-buy" data-action="buy-client-plan" data-plan="${key}" ${checkoutBusy?"disabled":""}>${checkoutBusy?"Abriendo pago…":"Comprar plan"}</button><button class="button soft client-plan-trial" data-action="claim-client-trial" data-plan="${key}" ${locked?"disabled":""}>${selected&&status==="active"?"Prueba activa":status==="expired"?"Prueba ya utilizada":"Probar gratis 7 días"}</button></article>`;}).join("");
+  return `<section class="client-page-heading"><div><span class="eyebrow blue-bg">SUSCRIPCIÓN DE USUARIO</span><h1>Planes AquaAlert</h1><p>Elige el acceso que mejor se ajuste a tu equipo. Puedes iniciar una prueba gratuita o continuar al pago seguro del plan.</p></div></section>${trialBanner}<div class="client-plan-period" role="group" aria-label="Periodo de pago"><button class="${selectedPlanPeriod==="monthly"?"selected":""}" data-action="set-plan-period" data-period="monthly">Mensual</button><button class="${selectedPlanPeriod==="annual"?"selected":""}" data-action="set-plan-period" data-period="annual">Anual · 2 meses menos</button></div><section class="client-plans-grid">${prices}</section><p class="client-plans-note">Los precios son referenciales. El pago se procesa únicamente si el administrador configuró el enlace seguro de cada plan. La prueba de este prototipo queda guardada en el navegador y no solicita pago.</p>`;
 }
 function renderRealPage(){
   const weather=clientLiveData?.weather?.values||[];
@@ -175,6 +197,9 @@ root.addEventListener("change",event=>{
 root.addEventListener("click",event=>{
   const target=event.target.closest("[data-action]");if(!target)return;
   if(target.dataset.action==="client-route"){const next=target.dataset.route;goTo(next);if(next==="real"&&!clientLiveData)loadClientLiveData();return;}
+  if(target.dataset.action==="set-plan-period"){if(["monthly","annual"].includes(target.dataset.period)){selectedPlanPeriod=target.dataset.period;render();}return;}
+  if(target.dataset.action==="claim-client-trial"){claimClientTrial(target.dataset.plan);return;}
+  if(target.dataset.action==="buy-client-plan"){buyClientPlan(target.dataset.plan);return;}
   if(target.dataset.action==="refresh-client-live"){loadClientLiveData();return;}
   if(target.dataset.action==="refresh-satellite"){requestSatelliteLayer(selectedSatelliteLayer);return;}
   if(target.dataset.action==="open-station"){selectedStationId=target.dataset.id;goTo("station");return;}
@@ -187,6 +212,26 @@ root.addEventListener("click",event=>{
   if(target.dataset.action==="export-point-csv"){const station=stations.find(item=>item.id===selectedStationId);if(station)renderPointCsv([station],"aquaalert-estacion-seleccionada.csv");return;}
   if(target.dataset.action==="export-watchlist"){const selected=stations.filter(item=>savedPointIds.includes(item.id));if(selected.length)renderPointCsv(selected,"aquaalert-mis-puntos-ANA.csv");}
 });
+function claimClientTrial(plan){
+  if(!PLAN_CATALOG[plan])return;
+  if(clientTrial){notify(trialStatus()==="active"?`Tu prueba ya está activa hasta ${formatDate(clientTrial.endsAt)}.`:"La prueba gratuita de este navegador ya fue utilizada.");return;}
+  const startedAt=new Date();
+  const trial={plan,startedAt:startedAt.toISOString(),endsAt:new Date(startedAt.getTime()+TRIAL_DAYS*24*60*60*1000).toISOString()};
+  try{localStorage.setItem(TRIAL_KEY,JSON.stringify(trial));clientTrial=trial;render();notify(`Prueba de ${TRIAL_DAYS} días activada para el plan ${PLAN_CATALOG[plan].name}.`);}
+  catch{notify("No se pudo guardar la prueba en este navegador. Revisa el espacio disponible y vuelve a intentarlo.");}
+}
+async function buyClientPlan(plan){
+  if(!PLAN_CATALOG[plan]||checkoutBusy)return;
+  checkoutBusy=true;render();
+  try{
+    const response=await fetch("/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({plan,period:selectedPlanPeriod})});
+    const result=await response.json();
+    if(!response.ok||!result.url)throw new Error(result.message||"El pago en línea aún no está configurado para este plan.");
+    const paymentUrl=new URL(result.url);
+    if(paymentUrl.protocol!=="https:")throw new Error("El enlace de pago no es seguro.");
+    window.location.assign(paymentUrl.href);
+  }catch(error){checkoutBusy=false;render();notify(error.message||"No se pudo abrir el medio de pago. Inténtalo más tarde.");}
+}
 async function loadClientLiveData(){
   if(clientLiveLoading)return;
   clientLiveLoading=true;clientLiveError="";render();
