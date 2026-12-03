@@ -53,8 +53,8 @@ export class AppController {
     if (action === 'toggle-menu') this.model.toggleMobileMenu();
     else if (action === 'add-rule') {
       const selected = selector => this.appView.root.querySelector(selector)?.value;
-      const ok=this.model.addRule({stationId:selected('[data-action="rule-station"]'),parameter:selected('[data-action="rule-parameter"]'),operator:selected('[data-action="rule-operator"]'),threshold:selected('[data-action="rule-threshold"]')});
-      this.appView.showToast(ok?'Regla agregada y aplicada al escenario actual.':'No hay un valor ANA disponible para ese parámetro en el punto seleccionado.',ok?'success':'error');
+      const ok=this.model.addRule({parameter:selected('[data-action="rule-parameter"]'),operator:selected('[data-action="rule-operator"]'),threshold:selected('[data-action="rule-threshold"]')});
+      this.appView.showToast(ok?'Regla general agregada para todas las estaciones con ese dato.':'No hay mediciones ANA disponibles para ese parámetro, o revisa el umbral.',ok?'success':'error');
     }
     else if (action === 'remove-rule') this.model.removeRule(actionTarget.dataset.id);
     else if (action === 'select-rule-station') this.model.setState({ selectedRuleStation:actionTarget.dataset.id });

@@ -126,13 +126,12 @@ export class AquaModel {
     this.notify();
   }
 
-  addRule({ stationId, parameter, operator, threshold }) {
-    const station=this.stations.find(item=>item.id===stationId);
-    const definitions={ph:{label:'pH',unit:'',value:station?.ph},oxygen:{label:'Oxígeno disuelto',unit:'mg/L',value:station?.oxygen},dbo:{label:'DBO5',unit:'mg/L',value:station?.dbo},phosphorus:{label:'Fosfato',unit:'mg/L',value:station?.phosphorus},nitrate:{label:'Nitrato',unit:'mg/L',value:station?.nitrate},turbidity:{label:'Turbiedad',unit:'NTU',value:station?.turbidity},temp:{label:'Temperatura',unit:'°C',value:station?.temp},conductivity:{label:'Conductividad',unit:'µS/cm',value:station?.conductivity}};
+  addRule({ parameter, operator, threshold }) {
+    const definitions={ph:{label:'pH',unit:''},oxygen:{label:'Oxígeno disuelto',unit:'mg/L'},dbo:{label:'DBO5',unit:'mg/L'},phosphorus:{label:'Fosfato',unit:'mg/L'},nitrate:{label:'Nitrato',unit:'mg/L'},nitrite:{label:'Nitrito',unit:'mg/L'},turbidity:{label:'Turbiedad',unit:'NTU'},temp:{label:'Temperatura',unit:'°C'},conductivity:{label:'Conductividad',unit:'µS/cm'},tds:{label:'Sólidos disueltos',unit:'mg/L'},salinity:{label:'Salinidad',unit:'‰'},cod:{label:'DQO',unit:'mg/L'},oxygenSaturation:{label:'Saturación de oxígeno',unit:'%'},coliformValue:{label:'Coliformes termotolerantes',unit:'NMP/100 mL'},sulfate:{label:'Sulfato',unit:'mg/L'},lead:{label:'Plomo',unit:'mg/L'},copper:{label:'Cobre',unit:'mg/L'},cadmium:{label:'Cadmio',unit:'mg/L'},nickel:{label:'Níquel',unit:'mg/L'},chromium:{label:'Cromo',unit:'mg/L'},iron:{label:'Hierro',unit:'mg/L'}};
     const definition=definitions[parameter], limit=Number(threshold);
-    if (!station || !definition || !Number.isFinite(definition.value) || !Number.isFinite(limit) || !['gt','lt'].includes(operator)) return false;
+    if (!definition || !this.stations.some(station=>Number.isFinite(station[parameter])) || !Number.isFinite(limit) || !['gt','lt'].includes(operator)) return false;
     const id=globalThis.crypto?.randomUUID?.()||`CUSTOM-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
-    this.state.customRules=[...this.state.customRules,{id:`CUSTOM-${id}`,stationId,stationCode:station.code,stationName:station.name,parameter,label:definition.label,unit:definition.unit,operator,threshold:limit}];
+    this.state.customRules=[...this.state.customRules,{id:`CUSTOM-${id}`,parameter,label:definition.label,unit:definition.unit,operator,threshold:limit,scope:'all'}];
     this.buildAlerts();
     this.refreshPriorities();
     this.notify();
@@ -142,8 +141,7 @@ export class AquaModel {
   removeRule(id) { this.state.customRules=this.state.customRules.filter(rule=>rule.id!==id); this.buildAlerts(); this.refreshPriorities(); this.notify(); }
 
   refreshPriorities() {
-    const criticalIds=new Set(this.alerts.filter(alert=>alert.level==='critical').map(alert=>alert.station));
-    this.stations=this.stations.map(station=>({ ...station, status:criticalIds.has(station.id)?'critical':station.ica<50?'critical':station.ica<75?'regular':'good' }));
+    this.stations=this.stations.map(station=>({ ...station, status:station.ica<50?'critical':station.ica<75?'regular':'good' }));
     this.analysis.statusCounts=this.stations.reduce((c,s)=>({ ...c,[s.status]:c[s.status]+1 }),{good:0,regular:0,critical:0});
     this.buildCriticalZones();
   }
@@ -162,9 +160,6 @@ export class AquaModel {
       return station;
     });
     this.buildMetrics(); this.buildAlerts(); this.buildCriticalZones();
-    const ruleCritical=new Set(this.alerts.filter(alert=>alert.level==='critical').map(alert=>alert.station));
-    this.stations=this.stations.map(station=>ruleCritical.has(station.id)?{...station,status:'critical'}:station);
-    this.buildCriticalZones();
     this.analysis.statusCounts = this.stations.reduce((c,s)=>({ ...c,[s.status]:c[s.status]+1 }),{good:0,regular:0,critical:0});
     this.analysis.averageIca = Number(this.average(this.stations.map(s=>s.ica)).toFixed(1));
     this.analysis.series = { temperature:this.stations.map(s=>s.temp).filter(Number.isFinite), ph:this.stations.map(s=>s.ph).filter(Number.isFinite), oxygen:this.stations.map(s=>s.oxygen).filter(Number.isFinite), dbo:this.stations.map(s=>s.dbo).filter(Number.isFinite) };
@@ -207,10 +202,11 @@ export class AquaModel {
       });
     }));
     this.state.customRules.forEach(rule=>{
-      const station=this.stations.find(item=>item.id===rule.stationId); if(!station)return;
-      const value=station[rule.parameter]; if(!Number.isFinite(value))return;
-      const triggered=rule.operator==='gt'?value>rule.threshold:value<rule.threshold; if(!triggered)return;
-      alerts.push({id:rule.id,level:'critical',title:`Regla personalizada: ${rule.label}`,detail:`${rule.label}: ${this.formatNumber(value,4)} ${rule.unit} ${rule.operator==='gt'?'>':'<'} ${this.formatNumber(rule.threshold,4)} ${rule.unit}`,time:station.period,status:'Regla personalizada',station:station.id,stationCode:station.code,location:station.name,parameter:rule.parameter,value,unit:rule.unit,threshold:`${rule.operator==='gt'?'>':'<'} ${rule.threshold} ${rule.unit}`,campaign:station.campaign});
+      this.stations.forEach(station=>{
+        const value=station[rule.parameter]; if(!Number.isFinite(value))return;
+        const triggered=rule.operator==='gt'?value>rule.threshold:value<rule.threshold; if(!triggered)return;
+        alerts.push({id:`${rule.id}-${station.code}`,level:'critical',title:`Regla general: ${rule.label}`,detail:`${rule.label}: ${this.formatNumber(value,4)} ${rule.unit} ${rule.operator==='gt'?'>':'<'} ${this.formatNumber(rule.threshold,4)} ${rule.unit}`,time:station.period,status:'Coincide con regla personalizada',station:station.id,stationCode:station.code,location:station.name,parameter:rule.parameter,value,unit:rule.unit,threshold:`${rule.operator==='gt'?'>':'<'} ${rule.threshold} ${rule.unit}`,campaign:station.campaign,customRuleId:rule.id});
+      });
     });
     const order = { critical:0, warning:1, info:2 };
     this.alerts = alerts.sort((a,b) => order[a.level] - order[b.level] || a.stationCode.localeCompare(b.stationCode, undefined, { numeric:true }));
