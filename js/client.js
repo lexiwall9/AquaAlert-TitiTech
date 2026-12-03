@@ -10,6 +10,9 @@ let selectedStationId="";
 let savedPointIds=readWatchlist();
 let draftPointIds=new Set(savedPointIds);
 let clientMap=null;
+let satelliteOverlay=null;
+let satelliteRequest=null;
+let selectedSatelliteLayer="base";
 await model.initializeHistoricalData();
 const stations=model.realStations.length?model.realStations:model.stations;
 selectedStationId=stations[0]?.id||"";
@@ -23,7 +26,9 @@ function paramList(station){return STATISTICAL_PARAMETERS.filter(item=>!item.una
 function goTo(next){route=next;render();window.scrollTo({top:0,behavior:"smooth"});}
 
 function render(){
+  satelliteRequest?.abort();satelliteRequest=null;
   clientMap?.remove();clientMap=null;
+  satelliteOverlay=null;
   const activeAlerts=pointAlerts();
   root.innerHTML=`<header class="client-header"><a class="client-brand" href="client.html"><span class="brand-mark">≋</span><span><b>AquaAlert <em>TITICACA</em></b><small>Panel de consulta para clientes</small></span></a><div class="client-header-right"><span>SOLO LECTURA</span><small>Campaña ANA · ${model.analysis.period}</small></div></header>
     <div class="client-workspace"><aside class="client-sidebar"><div class="client-side-label">MI ESPACIO</div>${nav("overview","▦","Resumen")}${nav("map","⌖","Mapa de puntos")}${nav("station","◉","Detalle de estación")}${nav("watchlist","☆","Mis puntos",savedPointIds.length)}${nav("alerts","♢","Alertas",activeAlerts.length)}<div class="client-sidebar-note"><b>Fuente</b><p>ANA0003029<br>II Crucero Hidroquímico</p><small>${model.analysis.period} · profundidad 20%</small></div></aside>
@@ -49,7 +54,7 @@ function renderSummaryPage(activeAlerts){
     <section class="panel client-summary-observations"><header><div><span class="eyebrow red-bg">OBSERVACIONES HISTÓRICAS</span><h2>En tus puntos seguidos</h2></div><button class="button soft" data-action="client-route" data-route="alerts">Ver alertas</button></header>${observationCount?`<ul>${activeAlerts.slice(0,5).map(alert=>`<li><b>${alert.stationCode} · ${alert.title}</b><span>${model.formatNumber(alert.value,4)} ${alert.unit} · umbral ${alert.threshold}</span></li>`).join("")}</ul>`:"<p>No hay coincidencias con los umbrales de revisión para tus puntos guardados.</p>"}<small>Son observaciones históricas del informe; no representan avisos actuales.</small></section>`;
 }
 function renderMapPanel(title,description){
-  return `<section class="panel client-map-panel client-map-page"><header><div><span class="eyebrow blue-soft">MAPA DE ESTACIONES</span><h1>${title}</h1><p>${description}</p></div><span class="tag soft">${stations.length} puntos ANA</span></header><div id="client-map" class="client-map" role="application" aria-label="Mapa interactivo de las 29 estaciones ANA"></div><div class="client-map-legend"><span><i class="selected"></i> Estación seleccionada</span><span><i class="followed"></i> En mi selección</span><span><i class="other"></i> Otra estación</span></div><small class="client-map-note">Haz clic en un marcador y usa “Seguir punto” para incluirlo en tu resumen.</small></section>`;
+  return `<section class="panel client-map-panel client-map-page"><header><div><span class="eyebrow blue-soft">MAPA DE ESTACIONES</span><h1>${title}</h1><p>${description}</p></div><span class="tag soft">${stations.length} puntos ANA</span></header><div class="client-satellite-toolbar"><label>Fondo del mapa<select data-action="satellite-layer"><option value="base" ${selectedSatelliteLayer==="base"?"selected":""}>Mapa base</option><optgroup label="Sentinel‑2 · 10–20 m"><option value="s2-true" ${selectedSatelliteLayer==="s2-true"?"selected":""}>Color natural</option><option value="s2-water" ${selectedSatelliteLayer==="s2-water"?"selected":""}>Extensión de agua · NDWI</option><option value="s2-turbidity" ${selectedSatelliteLayer==="s2-turbidity"?"selected":""}>Turbidez · índice proxy</option><option value="s2-chlorophyll" ${selectedSatelliteLayer==="s2-chlorophyll"?"selected":""}>Clorofila · índice proxy</option></optgroup><optgroup label="Sentinel‑3 · resolución más gruesa"><option value="s3-chlorophyll" ${selectedSatelliteLayer==="s3-chlorophyll"?"selected":""}>Clorofila · producto OLCI</option><option value="s3-turbidity" ${selectedSatelliteLayer==="s3-turbidity"?"selected":""}>Sólidos suspendidos · OLCI</option></optgroup><optgroup label="Copernicus Land Monitoring Service"><option value="s3-temperature" ${selectedSatelliteLayer==="s3-temperature"?"selected":""}>Temperatura del agua · LSWT (1 km, 10 días)</option></optgroup></select></label><button class="button soft" data-action="refresh-satellite">↻ Actualizar imagen</button><span id="client-satellite-status" role="status">Consulta escenas recientes (últimos 45 días).</span></div><div id="client-map" class="client-map" role="application" aria-label="Mapa interactivo de las 29 estaciones ANA"></div><div class="client-map-legend"><span><i class="selected"></i> Estación seleccionada</span><span><i class="followed"></i> En mi selección</span><span><i class="other"></i> Otra estación</span></div><small class="client-map-note">Las imágenes dependen de la pasada, nubosidad y disponibilidad del satélite; no son vídeo ni tiempo real continuo. Los índices Sentinel‑2 son proxies visuales y no sustituyen muestras de laboratorio. La temperatura LSWT es un producto Copernicus de 1 km/10 días. Contiene datos modificados Copernicus Sentinel, procesados por Sentinel Hub.</small></section>`;
 }
 function renderStationPage(){
   const station=stations.find(item=>item.id===selectedStationId)||stations[0];
@@ -85,6 +90,7 @@ function initializeMap(){
   const bounds=L.latLngBounds([[-17.35,-70.85],[-14.75,-68.55]]);
   clientMap=L.map("client-map",{zoomControl:true,scrollWheelZoom:false,maxBounds:bounds,maxBoundsViscosity:1,minZoom:7,maxZoom:12}).setView([-15.82,-69.75],9);
   L.tileLayer("assets/map/tiles/{z}/{x}/{y}.png",{minZoom:7,maxZoom:10,maxNativeZoom:10,attribution:"&copy; OpenStreetMap contributors · ANA0003029",bounds,noWrap:true}).addTo(clientMap);
+  if(selectedSatelliteLayer!=="base")requestSatelliteLayer(selectedSatelliteLayer);
   stations.filter(item=>Number.isFinite(item.lat)&&Number.isFinite(item.lng)).forEach(item=>{
     const isSelected=item.id===selectedStationId;
     const isFollowed=draftPointIds.has(item.id);
@@ -99,6 +105,30 @@ function initializeMap(){
   if(coordinates.length)clientMap.fitBounds(L.latLngBounds(coordinates),{padding:[25,25],maxZoom:9});
   setTimeout(()=>clientMap?.invalidateSize(false),100);
 }
+async function requestSatelliteLayer(layer){
+  if(!clientMap)return;
+  const status=root.querySelector("#client-satellite-status");
+  if(satelliteRequest)satelliteRequest.abort();
+  satelliteRequest=new AbortController();
+  if(satelliteOverlay){clientMap.removeLayer(satelliteOverlay);satelliteOverlay=null;}
+  if(layer==="base"){if(status)status.textContent="Mapa base local.";return;}
+  if(status)status.textContent="Consultando Copernicus…";
+  try{
+    const response=await fetch("/api/copernicus",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({layer,width:1100,height:650}),signal:satelliteRequest.signal});
+    if(!response.ok){const detail=await response.json().catch(()=>({}));throw new Error(detail.error||"No se pudo cargar la capa satelital.");}
+    const period=response.headers.get("X-Copernicus-Period")||"ventana de 45 días";
+    const blob=await response.blob();
+    if(!clientMap||selectedSatelliteLayer!==layer)return;
+    const imageUrl=URL.createObjectURL(blob);
+    const lakeBounds=[[-17.35,-70.85],[-14.75,-68.55]];
+    satelliteOverlay=window.L.imageOverlay(imageUrl,lakeBounds,{opacity:.78,interactive:false,alt:"Imagen procesada con datos Copernicus Sentinel"}).addTo(clientMap);
+    satelliteOverlay.once("remove",()=>URL.revokeObjectURL(imageUrl));
+    if(status)status.textContent=`Escenas disponibles dentro de ${period}.`;
+  }catch(error){
+    if(error.name==="AbortError")return;
+    if(status)status.textContent=error.message||"No se pudo consultar Copernicus.";
+  }
+}
 function handleMapPopupAction(action,id){if(action==="map-select-point"){selectedStationId=id;goTo("station");return;}toggleDraftPoint(id);render();notify("Actualiza la lista con Guardar mis puntos.");}
 function renderPointCsv(selection,filename){
   const parameters=STATISTICAL_PARAMETERS.filter(item=>!item.unavailable);
@@ -112,12 +142,14 @@ function xml(value){return String(value).replaceAll("&","&amp;").replaceAll("<",
 function notify(message){const toast=root.querySelector("#client-toast");if(!toast)return;toast.textContent=message;toast.classList.add("show");window.setTimeout(()=>toast.classList.remove("show"),2500);}
 
 root.addEventListener("change",event=>{
+  if(event.target.matches('[data-action="satellite-layer"]')){selectedSatelliteLayer=event.target.value;requestSatelliteLayer(selectedSatelliteLayer);return;}
   if(event.target.matches('[data-action="client-station"]')){selectedStationId=event.target.value;render();return;}
   if(event.target.matches('[data-action="watch-point"]')){toggleDraftPoint(event.target.dataset.id);render();}
 });
 root.addEventListener("click",event=>{
   const target=event.target.closest("[data-action]");if(!target)return;
   if(target.dataset.action==="client-route"){goTo(target.dataset.route);return;}
+  if(target.dataset.action==="refresh-satellite"){requestSatelliteLayer(selectedSatelliteLayer);return;}
   if(target.dataset.action==="open-station"){selectedStationId=target.dataset.id;goTo("station");return;}
   if(target.dataset.action==="save-watchlist"){savedPointIds=[...draftPointIds];try{localStorage.setItem(STORAGE_KEY,JSON.stringify(savedPointIds));notify("Tus puntos quedaron guardados.");}catch{notify("No se pudo guardar en este navegador.");}render();return;}
   if(target.dataset.action==="clear-watchlist"){draftPointIds.clear();savedPointIds=[];try{localStorage.removeItem(STORAGE_KEY);}catch{}render();notify("Se limpió tu lista de puntos.");return;}

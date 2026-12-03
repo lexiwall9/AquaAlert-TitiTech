@@ -11,6 +11,17 @@ Versión estática y autocontenida del prototipo AquaAlert Titicaca.
 
 No necesita servidor, variables de entorno ni base de datos externa.
 
+## Capas satelitales Copernicus
+
+El portal de clientes incluye capas Sentinel‑2 (color natural, extensión de agua y proxies visuales de turbidez/clorofila), Sentinel‑3 OLCI (clorofila y sólidos suspendidos) y temperatura del agua LSWT de Copernicus Land Monitoring Service (1 km, cada 10 días). Los marcadores de las estaciones ANA se dibujan sobre la capa seleccionada. La cobertura satelital no es continua: la aplicación consulta una ventana de los últimos 45 días y la disponibilidad depende de las pasadas, nubes y producto.
+
+Para habilitar imágenes en Vercel, crea un OAuth client de Sentinel Hub en Copernicus Data Space y agrega estas variables en **Project → Settings → Environment Variables**. Luego vuelve a desplegar:
+
+- `COPERNICUS_CLIENT_ID`
+- `COPERNICUS_CLIENT_SECRET`
+
+Las credenciales solo se usan en la función de servidor `api/copernicus.js`; no se envían al navegador. Sin ellas, el mapa base y sus estaciones siguen funcionando y la capa satelital muestra el estado de configuración.
+
 ## Despliegue
 
 1. Importe este repositorio desde el panel de Vercel.
