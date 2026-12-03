@@ -7,7 +7,7 @@ export class AquaModel {
       route:'dashboard', query:'', stationFilter:'all', incidentFilter:'all',
       selectedStation:'', notifications:0, referenceOpen:false, mobileMenuOpen:false,
       historicalDataset:'all', historicalParameter:'all', historicalStatus:'all',
-      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', customRules:[]
+      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', selectedRuleParameter:'ph', ruleThreshold:'8', customRules:[]
     };
     this.database = new AquaDatabase();
     this.historicalMetadata = null;
@@ -131,7 +131,8 @@ export class AquaModel {
     const definitions={ph:{label:'pH',unit:'',value:station?.ph},oxygen:{label:'Oxígeno disuelto',unit:'mg/L',value:station?.oxygen},dbo:{label:'DBO5',unit:'mg/L',value:station?.dbo},phosphorus:{label:'Fosfato',unit:'mg/L',value:station?.phosphorus},nitrate:{label:'Nitrato',unit:'mg/L',value:station?.nitrate},turbidity:{label:'Turbiedad',unit:'NTU',value:station?.turbidity},temp:{label:'Temperatura',unit:'°C',value:station?.temp},conductivity:{label:'Conductividad',unit:'µS/cm',value:station?.conductivity}};
     const definition=definitions[parameter], limit=Number(threshold);
     if (!station || !definition || !Number.isFinite(definition.value) || !Number.isFinite(limit) || !['gt','lt'].includes(operator)) return false;
-    this.state.customRules=[...this.state.customRules,{id:`CUSTOM-${Date.now()}`,stationId,stationCode:station.code,stationName:station.name,parameter,label:definition.label,unit:definition.unit,operator,threshold:limit}];
+    const id=globalThis.crypto?.randomUUID?.()||`CUSTOM-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+    this.state.customRules=[...this.state.customRules,{id:`CUSTOM-${id}`,stationId,stationCode:station.code,stationName:station.name,parameter,label:definition.label,unit:definition.unit,operator,threshold:limit}];
     this.buildAlerts();
     this.refreshPriorities();
     this.notify();
