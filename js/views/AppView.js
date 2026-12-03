@@ -18,13 +18,11 @@ export class AppView {
           ${this.navItem('dashboard','▦','Resumen',state.route)}
           ${this.navItem('map','◉','Mapa histórico GIS',state.route,'GIS')}
           ${this.navItem('quality','♧','Calidad del agua',state.route)}
-          ${this.navItem('alerts','♢','Hallazgos',state.route,state.notifications ? String(state.notifications) : '')}
+          ${this.navItem('alerts','♢','Alertas',state.route,state.notifications ? String(state.notifications) : '')}
           ${this.navItem('zones','△','Puntos prioritarios',state.route,String(model.criticalZones.length || ''))}
-          ${this.navItem('statistics','▤','Estadísticas y exportación',state.route)}
-          <a class="nav-item client-portal-link" href="client.html" target="_blank" rel="noopener"><span class="nav-icon">↗</span><span>Portal de clientes</span></a>
-          <a class="nav-item" href="/"><span class="nav-icon">⌂</span><span>Volver a portada</span></a>
+          ${this.navItem('statistics','▤','Reportes',state.route)}
         </nav>
-        <section class="sidebar-scenario"><strong>SIMULACIONES ANA</strong><label><input type="radio" name="scenario-mode" data-action="scenario" value="real" ${state.scenario==='real'?'checked':''}> ANA histórico (2013)</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="improvement" ${state.scenario==='improvement'?'checked':''}> Mejora simulada</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="worst" ${state.scenario==='worst'?'checked':''}> Peor caso simulado</label><small>${state.scenario==='real'?'Base original ANA · sin modificar':`Simulación sobre copia de ANA · ${model.stations.length} puntos`}</small><button class="sidebar-real-data ${state.route==='live'?'selected':''}" data-action="open-live-data"><span>◉</span><span><b>Escenario real</b><small>Clima y mapa por ubicación</small></span><i>↗</i></button></section>
+        <section class="sidebar-scenario"><strong>SIMULACIONES ANA</strong><label><input type="radio" name="scenario-mode" data-action="scenario" value="real" ${state.scenario==='real'?'checked':''}> ANA histórico (2013)</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="current" ${state.scenario==='current'?'checked':''}> Datos actuales por ubicación</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="improvement" ${state.scenario==='improvement'?'checked':''}> Mejora simulada</label><label><input type="radio" name="scenario-mode" data-action="scenario" value="worst" ${state.scenario==='worst'?'checked':''}> Peor caso simulado</label><small>${this.scenarioDescription(model)}</small></section>
         <div class="sidebar-spacer"></div>
         <section class="bio-card">
           <strong>◒ COMPROMISO BIÓSFERA</strong>
@@ -39,9 +37,9 @@ export class AppView {
           <div class="network-pill"><i></i><strong>Base histórica: ${model.stations.length} puntos<br>ANA0003029</strong></div>
           <div class="sync-info">▣ <span>Campaña analizada:<br>${model.analysis.period || 'cargando…'}</span></div>
           <label class="global-search"><span>⌕</span><input type="search" value="${this.escape(state.query)}" placeholder="Buscar estación o parámetro..." aria-label="Buscar datos históricos"></label>
-          <div class="alert-notification-wrap"><button class="alert-notification-button" data-action="toggle-alert-notifications" aria-expanded="${state.notificationOpen?'true':'false'}" aria-label="Abrir notificaciones de alertas"><span class="notification-bell" aria-hidden="true">♧</span><span class="notification-copy"><strong>Notificaciones</strong><small>${model.alerts.length?`${model.alerts.length} hallazgos`:'Sin hallazgos'}</small></span>${model.alerts.length?`<b class="notification-count">${model.alerts.length>99?'99+':model.alerts.length}</b>`:''}</button>${state.notificationOpen?this.alertNotificationPanel(model):''}</div>
+          <div class="alert-notification-wrap"><button class="alert-notification-button" data-action="toggle-alert-notifications" aria-expanded="${state.notificationOpen?'true':'false'}" aria-label="Abrir notificaciones de alertas"><span class="notification-bell" aria-hidden="true">♧</span><span class="notification-copy"><strong>Notificaciones</strong><small>${model.alerts.length?`${model.alerts.length} alertas`:'Sin alertas'}</small></span>${model.alerts.length?`<b class="notification-count">${model.alerts.length>99?'99+':model.alerts.length}</b>`:''}</button>${state.notificationOpen?this.alertNotificationPanel(model):''}</div>
         </header>
-        <main class="main-content" tabindex="-1">${state.scenario==='real'?'':`<div class="simulation-banner" role="status"><strong>SIMULACIÓN · ${state.scenario==='worst'?'PEOR CASO':'MEJORA'}</strong> Valores hipotéticos calculados sobre una copia de ANA0003029. Los datos reales siguen intactos y vuelven al seleccionar “Datos reales”.</div>`}${pageHtml}</main>
+        <main class="main-content" tabindex="-1">${state.scenario==='current'?this.currentDataBanner(model):['improvement','worst'].includes(state.scenario)?`<div class="simulation-banner" role="status"><strong>SIMULACIÓN · ${state.scenario==='worst'?'PEOR CASO':'MEJORA'}</strong> Valores hipotéticos calculados sobre una copia de ANA0003029. Los datos reales siguen intactos y vuelven al seleccionar “ANA histórico (2013)”.</div>`:''}${pageHtml}</main>
       </div>
       <button class="mobile-backdrop ${state.mobileMenuOpen ? 'show' : ''}" data-action="toggle-menu" aria-label="Cerrar menú"></button>
       ${state.referenceOpen ? this.referenceGallery(model.references, state.route) : ''}
@@ -50,6 +48,21 @@ export class AppView {
 
   navItem(route, icon, label, active, badge='') {
     return `<a href="#${route}" data-route="${route}" class="nav-item ${active === route ? 'active' : ''}"><span class="nav-icon">${icon}</span><span>${label}</span>${badge ? `<b class="nav-badge ${badge === 'GIS' ? 'gis' : ''}">${badge}</b>` : ''}</a>`;
+  }
+
+  scenarioDescription(model) {
+    if(model.state.scenario==='current')return model.currentDataLoading?'Consultando fuentes por ubicación…':model.currentData?.requestedAt?`Contexto meteorológico actual · ${model.currentData.weather?.values?.filter(item=>item.current).length||0}/${model.stations.length} puntos`:'Datos actuales seleccionados · esperando consulta';
+    if(model.state.scenario==='real')return 'Base original ANA · 2013 · sin modificar';
+    return `Simulación sobre copia de ANA · ${model.stations.length} puntos`;
+  }
+
+  currentDataBanner(model) {
+    const items=model.currentData?.weather?.values||[];
+    const available=items.filter(item=>item.current).length;
+    const date=model.currentData?.requestedAt?new Date(model.currentData.requestedAt).toLocaleString('es-PE',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Lima'}):'';
+    const satelliteDate=model.currentData?.sentinel2?.item?.acquiredAt?new Date(model.currentData.sentinel2.item.acquiredAt).toLocaleDateString('es-PE',{dateStyle:'medium',timeZone:'America/Lima'}):'sin escena reciente';
+    const state=model.currentDataLoading?'Consultando Open‑Meteo para las 29 ubicaciones…':model.currentDataError?`Consulta incompleta: ${this.escape(model.currentDataError)}`:date?`Consulta: ${date} · ${available}/${model.stations.length} ubicaciones con valores`:'Aún no hay una consulta actual disponible.';
+    return `<div class="simulation-banner current-data-banner" role="status"><strong>CONTEXTO ACTUAL ACTIVO</strong><span>${state}</span><small>Clima de modelo por ubicación · Sentinel‑2: ${satelliteDate}. Los parámetros del agua, alertas y reportes conservan su fuente ANA y periodo histórico; Open‑Meteo no mide pH ni calidad del agua.</small><button class="current-data-details" data-route="live">Abrir mapa satelital y fuentes ↗</button></div>`;
   }
 
   referenceGallery(items, activeRoute) {
@@ -65,11 +78,11 @@ export class AppView {
   }
 
   alertNotificationPanel(model) {
-    const simulated=model.state.scenario!=='real';
+    const simulated=['improvement','worst'].includes(model.state.scenario);
     const inLivePage=model.state.route==='live';
     const items=model.alerts.slice(0,7);
-    const subtitle=simulated?'Escenario aplicado sobre una copia de ANA0003029':`Datos históricos · ${model.analysis.period}${inLivePage?' · no son alertas meteorológicas actuales':''}`;
-    return `<section class="alert-notification-panel" aria-label="Notificaciones de alertas"><header><div><strong>${simulated?'Coincidencias simuladas':'Alertas de la base ANA'}</strong><small>${subtitle}</small></div><button type="button" data-action="close-alert-notifications" aria-label="Cerrar notificaciones">×</button></header>${items.length?`<div class="notification-items">${items.map(alert=>`<article class="notification-item ${alert.level}"><span class="notification-level">${alert.level==='critical'?'!':'△'}</span><div><b>${this.escape(alert.stationCode)} · ${this.escape(alert.title)}</b><p>${this.escape(alert.detail||alert.location||'Hallazgo operativo')}</p><small>${this.escape(alert.location||'Ubicación no disponible')} · ${this.escape(alert.time||'Fecha no publicada')}</small></div></article>`).join('')}</div>`:`<p class="notification-empty">No hay coincidencias con las reglas operativas para el conjunto activo.</p>`}<button class="notification-all" data-route="alerts">Ver todos los hallazgos <span>→</span></button></section>`;
+    const subtitle=simulated?'Escenario aplicado sobre una copia de ANA0003029':`Agua: ANA histórica · ${model.analysis.period}${model.state.scenario==='current'?' · clima actual aparte':''}${inLivePage?' · no son alertas meteorológicas actuales':''}`;
+    return `<section class="alert-notification-panel" aria-label="Notificaciones de alertas"><header><div><strong>${simulated?'Alertas simuladas':'Alertas de calidad ANA'}</strong><small>${subtitle}</small></div><button type="button" data-action="close-alert-notifications" aria-label="Cerrar notificaciones">×</button></header>${items.length?`<div class="notification-items">${items.map(alert=>`<article class="notification-item ${alert.level}"><span class="notification-level">${alert.level==='critical'?'!':'△'}</span><div><b>${this.escape(alert.stationCode)} · ${this.escape(alert.title)}</b><p>${this.escape(alert.detail||alert.location||'Alerta operativa')}</p><small>${this.escape(alert.location||'Ubicación no disponible')} · ${this.escape(alert.time||'Fecha no publicada')}</small></div></article>`).join('')}</div>`:`<p class="notification-empty">No hay coincidencias con las reglas operativas para el conjunto activo.</p>`}<button class="notification-all" data-route="alerts">Ver todas las alertas <span>→</span></button></section>`;
   }
 
   showToast(message, tone='success') {

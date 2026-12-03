@@ -64,11 +64,7 @@ export class AppController {
     const actionTarget = event.target.closest('[data-action]');
     if (!actionTarget) return;
     const action = actionTarget.dataset.action;
-    if (action === 'open-live-data') {
-      this.model.state.scenario='real'; this.model.applyScenario();
-      history.pushState(null,'','#live'); this.model.setRoute('live'); this.refreshLiveData();
-    }
-    else if (action === 'toggle-alert-notifications') this.model.setState({notificationOpen:!this.model.state.notificationOpen});
+    if (action === 'toggle-alert-notifications') this.model.setState({notificationOpen:!this.model.state.notificationOpen});
     else if (action === 'close-alert-notifications') this.model.setState({notificationOpen:false});
     else if (action === 'refresh-live-data') this.refreshLiveData();
     else if (action === 'toggle-menu') this.model.toggleMobileMenu();
@@ -110,7 +106,8 @@ export class AppController {
       const nextScenario=event.target.value;
       const wasOnLivePage=this.model.state.route==='live';
       this.model.setScenario(nextScenario);
-      if(wasOnLivePage&&nextScenario!=='real'){history.pushState(null,'','#dashboard');this.model.setRoute('dashboard');}
+      if(nextScenario==='current')this.refreshLiveData();
+      else if(wasOnLivePage){history.pushState(null,'','#dashboard');this.model.setRoute('dashboard');}
       return;
     }
     if (event.target.matches('[data-action="live-satellite-layer"]')) { this.liveSatelliteLayer=event.target.value; this.requestLiveSatelliteLayer(); return; }
@@ -169,9 +166,10 @@ export class AppController {
     stations.forEach(station => {
       const color = id==='live-map'?'#087e91':station.status==='critical'?'#c72026':station.status==='regular'?'#168bc0':'#007c72';
       const icon = L.divIcon({ className:'aqua-marker-wrap', html:`<button class="aqua-marker" data-action="select-rule-station" data-id="${station.id}" style="--marker:${color}" title="${station.name} · ICA ${station.ica}">${station.code}</button>`, iconSize:[40,40], iconAnchor:[20,20] });
-      const localWeather=id==='live-map'?this.liveData?.weather?.values?.find(item=>item.id===station.id):null;
+      const localWeather=(id==='live-map'||this.model.state.scenario==='current')?(this.model.currentData?.weather?.values||this.liveData?.weather?.values||[]).find(item=>item.id===station.id):null;
       const liveReading=localWeather?.current;
-      const popupContent=id==='live-map'?`<strong>${station.code} · ${station.name}</strong><br><small>Referencia ANA · ${station.period}</small>${liveReading?`<hr><b>Open-Meteo · modelo por ubicación</b><br>Hora válida: ${liveReading.time||'sin fecha'}<br>Temperatura del aire: ${this.model.formatNumber(liveReading.temperature_2m,1)} °C<br>Humedad: ${this.model.formatNumber(liveReading.relative_humidity_2m,0)} %<br>Precipitación: ${this.model.formatNumber(liveReading.precipitation,1)} mm<br>Viento: ${this.model.formatNumber(liveReading.wind_speed_10m,1)} km/h`:'<br>Clima modelado: esperando actualización de fuentes.'}`:`<strong>${station.code}</strong><br>${station.name}<br>Índice operativo: ${station.ica}/100<br>${station.period}`;
+      const showCurrentWeather=id==='live-map'||this.model.state.scenario==='current';
+      const popupContent=`<strong>${station.code} · ${station.name}</strong><br>Índice operativo ANA: ${station.ica}/100<br>${station.period}${showCurrentWeather?(liveReading?`<hr><b>Open-Meteo · modelo meteorológico cercano</b><br>Hora válida: ${liveReading.time||'sin fecha'}<br>Temperatura del aire: ${this.model.formatNumber(liveReading.temperature_2m,1)} °C<br>Humedad: ${this.model.formatNumber(liveReading.relative_humidity_2m,0)} %<br>Precipitación: ${this.model.formatNumber(liveReading.precipitation,1)} mm<br>Viento: ${this.model.formatNumber(liveReading.wind_speed_10m,1)} km/h<br><small>Contexto climático; no es medición de calidad del agua.</small>`:'<br><small>Clima por ubicación: esperando actualización. No equivale a una lectura de agua.</small>'):''}`;
       const marker = L.marker([station.lat,station.lng], { icon }).addTo(map).bindPopup(popupContent);
       marker.on('click', () => { if (id === 'main-map') this.model.selectStation(station.id); });
       if (criticalOnly && station.status === 'critical') L.circle([station.lat,station.lng], { radius:2200, color:'#c72026', fillColor:'#e74348', fillOpacity:.16, weight:2 }).addTo(map);
@@ -185,7 +183,7 @@ export class AppController {
 
   async refreshLiveData() {
     if (this.liveLoading) return;
-    this.liveLoading=true; this.liveError=''; this.render();
+    this.liveLoading=true; this.liveError=''; this.model.currentDataLoading=true; this.model.currentDataError=''; this.render();
     const stations=(this.model.realStations.length?this.model.realStations:this.model.stations).map(({id,code,lat,lng})=>({id,code,lat,lng}));
     try {
       const response=await fetch('/api/live-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stations})});
@@ -193,8 +191,10 @@ export class AppController {
       if(!response.ok)throw new Error(payload.error||'No se pudieron consultar las fuentes actuales.');
       this.liveData=payload;
       this.liveError=[payload.weather?.error,payload.sentinel2?.error].filter(Boolean).join(' ');
-    } catch(error) { this.liveError=error.message||'No fue posible consultar las fuentes.'; }
-    finally { this.liveLoading=false; this.render(); }
+      this.model.currentData=payload;
+      this.model.currentDataError=this.liveError;
+    } catch(error) { this.liveError=error.message||'No fue posible consultar las fuentes.'; this.model.currentDataError=this.liveError; }
+    finally { this.liveLoading=false; this.model.currentDataLoading=false; this.render(); }
   }
 
   async requestLiveSatelliteLayer() {
@@ -221,7 +221,7 @@ export class AppController {
 
   exportData(stationId) {
     const stations = stationId ? this.model.stations.filter(station=>station.id===stationId) : this.model.stations;
-    const payload = { generatedAt:new Date().toISOString(), mode:this.model.state.scenario, simulated:this.model.state.scenario!=='real', source:this.model.historicalMetadata, analysis:this.model.analysis, stations, alerts:this.model.alerts.filter(alert=>!stationId||alert.station===stationId), criticalZones:this.model.criticalZones.filter(zone=>!stationId||zone.stationId===stationId) };
+    const payload = { generatedAt:new Date().toISOString(), mode:this.model.state.scenario, simulated:['improvement','worst'].includes(this.model.state.scenario), source:this.model.historicalMetadata, analysis:this.model.analysis, stations, alerts:this.model.alerts.filter(alert=>!stationId||alert.station===stationId), criticalZones:this.model.criticalZones.filter(zone=>!stationId||zone.stationId===stationId) };
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)], { type:'application/json' }));
     const link = document.createElement('a'); link.href=url; link.download=stationId?'aquaalert-estacion.json':'aquaalert-analisis-historico-ANA0003029.json'; link.click(); window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     this.appView.showToast('Resumen histórico generado correctamente.');

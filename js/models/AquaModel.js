@@ -9,6 +9,9 @@ export class AquaModel {
       historicalDataset:'all', historicalParameter:'all', historicalStatus:'all',
       historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', selectedRuleParameter:'ph', selectedStatsParameter:'ph', ruleThreshold:'8', customRules:this.readSavedRules()
     };
+    this.currentData = null;
+    this.currentDataLoading = false;
+    this.currentDataError = '';
     this.database = new AquaDatabase();
     this.historicalMetadata = null;
     this.historicalResults = [];
@@ -121,7 +124,7 @@ export class AquaModel {
   }
 
   setScenario(scenario) {
-    this.state.scenario = ['real','improvement','worst'].includes(scenario) ? scenario : 'real';
+    this.state.scenario = ['real','current','improvement','worst'].includes(scenario) ? scenario : 'real';
     this.applyScenario();
     this.notify();
   }
@@ -166,7 +169,7 @@ export class AquaModel {
     const factor = this.state.scenario === 'improvement' ? 0.55 : this.state.scenario === 'worst' ? 1.7 : 1;
     this.stations = this.realStations.map(real => {
       const station = { ...real };
-      if (this.state.scenario !== 'real') {
+      if (['improvement','worst'].includes(this.state.scenario)) {
         station.oxygen = Number.isFinite(real.oxygen) ? Math.max(0, Math.min(16, 8 + (real.oxygen - 8) * factor)) : real.oxygen;
         for (const key of ['dbo','phosphorus','nitrate','turbidity']) if (Number.isFinite(real[key])) station[key] = Math.max(0, real[key] * factor);
         station.ica = Number(this.calculateOperationalIndex({ do:station.oxygen, bod5:station.dbo, ph:station.ph, phosphate:station.phosphorus, nitrate:station.nitrate, turbidity:station.turbidity }).toFixed(1));
