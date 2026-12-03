@@ -1,6 +1,7 @@
 import { AquaModel } from "./models/AquaModel.js";
 import { STATISTICAL_PARAMETERS } from "./views/StatisticsView.js";
 import { downloadBarChartPng } from "./StatisticsExport.js";
+import { LiveDataView } from "./views/LiveDataView.js";
 
 const STORAGE_KEY="aquaalert-client-watchlist-v1";
 const model=new AquaModel();
@@ -13,6 +14,10 @@ let clientMap=null;
 let satelliteOverlay=null;
 let satelliteRequest=null;
 let selectedSatelliteLayer="base";
+let clientLiveData=null;
+let clientLiveLoading=false;
+let clientLiveError="";
+const liveDataView=new LiveDataView();
 await model.initializeHistoricalData();
 const stations=model.realStations.length?model.realStations:model.stations;
 selectedStationId=stations[0]?.id||"";
@@ -31,18 +36,38 @@ function render(){
   satelliteOverlay=null;
   const activeAlerts=pointAlerts();
   root.innerHTML=`<header class="client-header"><a class="client-brand" href="client.html"><span class="brand-mark">≋</span><span><b>AquaAlert <em>TITICACA</em></b><small>Panel de consulta para clientes</small></span></a><div class="client-header-right"><span>SOLO LECTURA</span><small>Campaña ANA · ${model.analysis.period}</small></div></header>
-    <div class="client-workspace"><aside class="client-sidebar"><div class="client-side-label">MI ESPACIO</div>${nav("overview","▦","Resumen")}${nav("map","⌖","Mapa de puntos")}${nav("station","◉","Detalle de estación")}${nav("watchlist","☆","Mis puntos",savedPointIds.length)}${nav("alerts","♢","Alertas",activeAlerts.length)}<div class="client-sidebar-note"><b>Fuente</b><p>ANA0003029<br>II Crucero Hidroquímico</p><small>${model.analysis.period} · profundidad 20%</small></div></aside>
+    <div class="client-workspace"><aside class="client-sidebar"><div class="client-side-label">MI ESPACIO</div>${nav("overview","▦","Resumen")}${nav("real","◉","Escenario real · datos actuales")}${nav("map","⌖","Mapa de puntos")}${nav("station","◉","Detalle de estación")}${nav("watchlist","☆","Mis puntos",savedPointIds.length)}${nav("alerts","♢","Alertas",activeAlerts.length)}<div class="client-sidebar-note"><b>Fuente</b><p>ANA0003029<br>II Crucero Hidroquímico</p><small>${model.analysis.period} · profundidad 20%</small></div></aside>
       <main class="client-main">${pageContent(activeAlerts)}</main></div>
     <footer class="client-footer">AquaAlert Titicaca · Datos históricos ANA · El portal no genera avisos en tiempo real.</footer><div id="client-toast" class="client-toast" role="status" aria-live="polite"></div>`;
   if(root.querySelector("#client-map"))requestAnimationFrame(initializeMap);
 }
 function nav(key,icon,label,count=0){return `<button class="client-nav-link ${route===key?"active":""}" data-action="client-route" data-route="${key}"><span>${icon}</span><span>${label}</span>${count?`<b>${count}</b>`:""}</button>`;}
 function pageContent(activeAlerts){
+  if(route==="real")return renderRealPage();
   if(route==="map")return renderMapPanel("Mapa de estaciones","Las 29 estaciones del ANA. Abre un marcador para consultar el punto o añadirlo a tu selección.");
   if(route==="station")return renderStationPage();
   if(route==="watchlist")return renderWatchlistPage();
   if(route==="alerts")return renderAlertsPage(activeAlerts);
   return renderSummaryPage(activeAlerts);
+}
+function renderRealPage(){
+  const weather=clientLiveData?.weather?.values||[];
+  const focus=weather.find(item=>item.id===savedPointIds[0])||weather[0];
+  const current=focus?.current;
+  const date=value=>{if(!value)return "Sin fecha publicada";const isDate=/^\d{4}-\d{2}-\d{2}$/.test(value);const parsed=new Date(isDate?`${value}T12:00:00-05:00`:value);return Number.isNaN(parsed.getTime())?value:parsed.toLocaleString("es-PE",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Lima"});};
+  const num=(value,digits=1)=>Number.isFinite(Number(value))?Number(value).toLocaleString("es-PE",{maximumFractionDigits:digits}):"—";
+  const scene=clientLiveData?.sentinel2?.item;
+  const stationIds=savedPointIds.length?savedPointIds:stations.map(item=>item.id);
+  const visibleWeather=weather.filter(item=>stationIds.includes(item.id));
+  const rows=visibleWeather.map(item=>{const value=item.current||{};return `<tr><td><b>${xml(item.code)}</b></td><td>${date(value.time)}</td><td>${num(value.temperature_2m)} °C</td><td>${num(value.relative_humidity_2m,0)} %</td><td>${num(value.precipitation)} mm</td><td>${num(value.wind_speed_10m)} km/h</td></tr>`;}).join("");
+  const forecast=focus?.hourly?liveDataView.forecastChart(focus.hourly,focus.hourlyUnits,num,current?.time):"<p class=\"live-empty\">Pronóstico horario no disponible.</p>";
+  return `<section class="page client-real-page"><header class="client-page-heading"><div><span class="eyebrow blue-bg">FUENTES REALES PUBLICADAS</span><h1>Escenario real del lago</h1><p>Open-Meteo aporta clima de modelo; Copernicus aporta imágenes satelitales; ANA conserva sus mediciones históricas sin alteración.</p></div><button class="button primary" data-action="refresh-client-live">↻ Actualizar fuentes</button></header>
+    ${clientLiveLoading?`<aside class="live-state info">Consultando Open-Meteo y el catálogo Copernicus…</aside>`:""}${clientLiveError?`<aside class="live-state error">${xml(clientLiveError)}</aside>`:""}
+    ${renderMapPanel("Puntos ANA y mapa satelital","Puntos conservados como referencias del informe. Selecciona una capa Copernicus; los marcadores de tus puntos siguen visibles.")}
+    <section class="live-source-grid"><article class="panel live-source-card"><span class="eyebrow blue-soft">ANA · HISTÓRICO</span><h2>Química del agua</h2><b>23 oct – 6 nov 2013</b><small>29 estaciones · II Crucero Hidroquímico. No es dato en vivo.</small></article><article class="panel live-source-card"><span class="eyebrow teal-ink">OPEN-METEO · MODELO</span><h2>${xml(focus?.code||"Lago Titicaca")}</h2><b>${current?.time?date(current.time):clientLiveData?.weather?.error?xml(clientLiveData.weather.error):"Esperando consulta"}</b><small>Temperatura del aire, lluvia, humedad y viento; no mide calidad del agua.</small></article><article class="panel live-source-card"><span class="eyebrow blue-soft">COPERNICUS · SENTINEL-2</span><h2>${xml(scene?.platform||"Catálogo STAC")}</h2><b>${scene?.acquiredAt?date(scene.acquiredAt):clientLiveData?.sentinel2?.error?xml(clientLiveData.sentinel2.error):"Sin escena reciente"}</b><small>${scene?`${xml(scene.collection)} · nubosidad ${scene.cloudCover===null?"sin dato":`${num(scene.cloudCover)} %`}`:"Últimos 45 días consultados."}</small></article></section>
+    <section class="panel live-forecast-panel"><header><div><span class="eyebrow blue-soft">PRÓXIMAS 24 HORAS</span><h2>Pronóstico del modelo · ${xml(focus?.code||"Titicaca")}</h2></div><small>Horas válidas en America/Lima</small></header>${forecast}<small class="live-footnote">Hora válida más reciente: ${current?.time?date(current.time):"sin dato"}. La previsión puede cambiar con la actualización de los modelos.</small></section>
+    <section class="panel live-weather-table"><header><div><span class="eyebrow blue-soft">${savedPointIds.length?"MIS PUNTOS SEGUIDOS":"TODOS LOS PUNTOS ANA"}</span><h2>Clima modelado por coordenada</h2></div><span class="tag soft">${visibleWeather.length} puntos</span></header><div class="table-scroll"><table><thead><tr><th>Punto</th><th>Fecha/hora válida</th><th>Temperatura aire</th><th>Humedad</th><th>Precipitación</th><th>Viento</th></tr></thead><tbody>${rows||`<tr><td colspan="6">${clientLiveLoading?"Cargando…":"No hay datos actuales disponibles. Usa Actualizar fuentes."}</td></tr>`}</tbody></table></div><small>La consulta de fuente se realizó ${clientLiveData?.requestedAt?date(clientLiveData.requestedAt):"aún no se ha realizado"}. La fecha/hora de cada fila es la hora válida del modelo.</small></section>
+    <aside class="live-provenance"><b>Importante:</b> Las alertas de calidad siguen usando reglas AquaAlert sobre la campaña histórica ANA de 2013. Las fuentes actuales de clima y satélite se muestran aparte y no alteran el pH, oxígeno u otros valores ANA.</aside></section>`;
 }
 function renderSummaryPage(activeAlerts){
   const followed=watchedStations();
@@ -86,6 +111,7 @@ function renderAlertsPage(alerts){
 
 function initializeMap(){
   if(!window.L||!root.querySelector("#client-map"))return;
+  clientMap?.remove();clientMap=null;
   const L=window.L;
   const bounds=L.latLngBounds([[-17.35,-70.85],[-14.75,-68.55]]);
   clientMap=L.map("client-map",{zoomControl:true,scrollWheelZoom:false,maxBounds:bounds,maxBoundsViscosity:1,minZoom:7,maxZoom:12}).setView([-15.82,-69.75],9);
@@ -148,7 +174,8 @@ root.addEventListener("change",event=>{
 });
 root.addEventListener("click",event=>{
   const target=event.target.closest("[data-action]");if(!target)return;
-  if(target.dataset.action==="client-route"){goTo(target.dataset.route);return;}
+  if(target.dataset.action==="client-route"){const next=target.dataset.route;goTo(next);if(next==="real"&&!clientLiveData)loadClientLiveData();return;}
+  if(target.dataset.action==="refresh-client-live"){loadClientLiveData();return;}
   if(target.dataset.action==="refresh-satellite"){requestSatelliteLayer(selectedSatelliteLayer);return;}
   if(target.dataset.action==="open-station"){selectedStationId=target.dataset.id;goTo("station");return;}
   if(target.dataset.action==="save-watchlist"){savedPointIds=[...draftPointIds];try{localStorage.setItem(STORAGE_KEY,JSON.stringify(savedPointIds));notify("Tus puntos quedaron guardados.");}catch{notify("No se pudo guardar en este navegador.");}render();return;}
@@ -160,4 +187,12 @@ root.addEventListener("click",event=>{
   if(target.dataset.action==="export-point-csv"){const station=stations.find(item=>item.id===selectedStationId);if(station)renderPointCsv([station],"aquaalert-estacion-seleccionada.csv");return;}
   if(target.dataset.action==="export-watchlist"){const selected=stations.filter(item=>savedPointIds.includes(item.id));if(selected.length)renderPointCsv(selected,"aquaalert-mis-puntos-ANA.csv");}
 });
+async function loadClientLiveData(){
+  if(clientLiveLoading)return;
+  clientLiveLoading=true;clientLiveError="";render();
+  const points=stations.map(({id,code,lat,lng})=>({id,code,lat,lng}));
+  try{const response=await fetch("/api/live-data",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({stations:points})});const payload=await response.json();if(!response.ok)throw new Error(payload.error||"No se pudieron consultar las fuentes actuales.");clientLiveData=payload;clientLiveError=[payload.weather?.error,payload.sentinel2?.error].filter(Boolean).join(" ");}
+  catch(error){clientLiveError=error.message||"No fue posible consultar las fuentes.";}
+  finally{clientLiveLoading=false;render();}
+}
 render();

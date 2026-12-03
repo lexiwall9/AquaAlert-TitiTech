@@ -8,14 +8,21 @@ import { QualityView } from '../views/QualityView.js';
 import { AlertsView } from '../views/AlertsView.js';
 import { ZonesView } from '../views/ZonesView.js';
 import { StatisticsView, getChartData } from '../views/StatisticsView.js';
+import { LiveDataView } from '../views/LiveDataView.js';
 import { downloadBarChartPng, downloadStatisticsCsv } from '../StatisticsExport.js';
 
 export class AppController {
   constructor(model, appView) {
     this.model = model;
     this.appView = appView;
-    this.views = { dashboard:new DashboardView(), map:new MapView(), quality:new QualityView(), alerts:new AlertsView(), zones:new ZonesView(), statistics:new StatisticsView() };
+    this.views = { dashboard:new DashboardView(), map:new MapView(), quality:new QualityView(), alerts:new AlertsView(), zones:new ZonesView(), statistics:new StatisticsView(), live:new LiveDataView() };
     this.maps = [];
+    this.liveData = null;
+    this.liveLoading = false;
+    this.liveError = '';
+    this.liveSatelliteLayer = 'base';
+    this.liveSatelliteOverlay = null;
+    this.liveSatelliteRequest = null;
   }
 
   init() {
@@ -31,12 +38,17 @@ export class AppController {
     });
     window.addEventListener('keydown', event => { if (event.key === 'Escape') this.model.toggleReferences(false); });
     this.render();
+    if (this.model.state.route === 'live') this.refreshLiveData();
   }
 
   render() {
+    this.liveSatelliteRequest?.abort(); this.liveSatelliteRequest=null;
     this.maps.forEach(map => map.remove()); this.maps = [];
+    this.liveMap = null;
+    this.liveSatelliteOverlay = null;
     const pageView = this.views[this.model.state.route] || this.views.dashboard;
-    this.appView.render(this.model, pageView.render(this.model));
+    const pageHtml = pageView === this.views.live ? pageView.render(this.model,this.liveData,this.liveLoading,this.liveError,this.liveSatelliteLayer) : pageView.render(this.model);
+    this.appView.render(this.model, pageHtml);
     requestAnimationFrame(() => this.initMaps());
   }
 
@@ -52,7 +64,12 @@ export class AppController {
     const actionTarget = event.target.closest('[data-action]');
     if (!actionTarget) return;
     const action = actionTarget.dataset.action;
-    if (action === 'toggle-menu') this.model.toggleMobileMenu();
+    if (action === 'open-live-data') {
+      this.model.state.scenario='real'; this.model.applyScenario();
+      history.pushState(null,'','#live'); this.model.setRoute('live'); this.refreshLiveData();
+    }
+    else if (action === 'refresh-live-data') this.refreshLiveData();
+    else if (action === 'toggle-menu') this.model.toggleMobileMenu();
     else if (action === 'add-rule') {
       const selected = selector => this.appView.root.querySelector(selector)?.value;
       const ok=this.model.addRule({parameter:selected('[data-action="rule-parameter"]'),operator:selected('[data-action="rule-operator"]'),threshold:selected('[data-action="rule-threshold"]')});
@@ -88,6 +105,7 @@ export class AppController {
 
   handleChange(event) {
     if (event.target.matches('[data-action="scenario"]')) { this.model.setScenario(event.target.value); return; }
+    if (event.target.matches('[data-action="live-satellite-layer"]')) { this.liveSatelliteLayer=event.target.value; this.requestLiveSatelliteLayer(); return; }
     if (event.target.matches('[data-action="rule-station"]')) { this.model.setState({ selectedRuleStation:event.target.value }); return; }
     if (event.target.matches('[data-action="chart-station"]')) { this.model.setState({ selectedRuleStation:event.target.value }); return; }
     if (event.target.matches('[data-action="stats-parameter"]')) { this.model.setState({ selectedStatsParameter:event.target.value }); return; }
@@ -104,6 +122,7 @@ export class AppController {
     if (document.querySelector('#dashboard-map')) this.createMap('dashboard-map', [-15.95,-69.68], 9, true);
     if (document.querySelector('#main-map')) this.createMap('main-map', [-15.75,-69.55], 9, true);
     if (document.querySelector('#zones-map')) this.createMap('zones-map', [-15.82,-69.75], 9, true, false);
+    if (document.querySelector('#live-map')) this.createMap('live-map', [-15.82,-69.75], 9, true, false);
   }
 
   exportStatisticsChart() {
@@ -122,6 +141,8 @@ export class AppController {
   }
 
   createMap(id, center, zoom, interactive, criticalOnly=false) {
+    const prior=this.maps.find(existing=>existing._container===document.getElementById(id));
+    if(prior){prior.remove();this.maps=this.maps.filter(existing=>existing!==prior);}
     const punoBounds = L.latLngBounds([[-17.35,-70.85],[-14.75,-68.55]]);
     const map = L.map(id, {
       zoomControl:interactive,
@@ -135,9 +156,10 @@ export class AppController {
       maxBoundsViscosity:1
     }).setView(center, zoom);
     L.tileLayer('assets/map/tiles/{z}/{x}/{y}.png', { minZoom:7, maxZoom:10, maxNativeZoom:10, attribution:'&copy; OpenStreetMap contributors · mapa local Puno/Titicaca', bounds:punoBounds, noWrap:true }).addTo(map);
+    if (id === 'live-map') { this.liveMap=map; if (this.liveSatelliteLayer !== 'base') this.requestLiveSatelliteLayer(); }
     const stations = criticalOnly ? this.model.stations.filter(s=>s.status==='critical') : this.model.stations;
     stations.forEach(station => {
-      const color = station.status==='critical'?'#c72026':station.status==='regular'?'#168bc0':'#007c72';
+      const color = id==='live-map'?'#087e91':station.status==='critical'?'#c72026':station.status==='regular'?'#168bc0':'#007c72';
       const icon = L.divIcon({ className:'aqua-marker-wrap', html:`<button class="aqua-marker" data-action="select-rule-station" data-id="${station.id}" style="--marker:${color}" title="${station.name} · ICA ${station.ica}">${station.code}</button>`, iconSize:[40,40], iconAnchor:[20,20] });
       const marker = L.marker([station.lat,station.lng], { icon }).addTo(map).bindPopup(`<strong>${station.code}</strong><br>${station.name}<br>Índice operativo: ${station.ica}/100<br>${station.period}`);
       marker.on('click', () => { if (id === 'main-map') this.model.selectStation(station.id); });
@@ -148,6 +170,42 @@ export class AppController {
     setTimeout(() => {
       map.invalidateSize(false);
     }, 120);
+  }
+
+  async refreshLiveData() {
+    if (this.liveLoading) return;
+    this.liveLoading=true; this.liveError=''; this.render();
+    const stations=(this.model.realStations.length?this.model.realStations:this.model.stations).map(({id,code,lat,lng})=>({id,code,lat,lng}));
+    try {
+      const response=await fetch('/api/live-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stations})});
+      const payload=await response.json();
+      if(!response.ok)throw new Error(payload.error||'No se pudieron consultar las fuentes actuales.');
+      this.liveData=payload;
+      this.liveError=[payload.weather?.error,payload.sentinel2?.error].filter(Boolean).join(' ');
+    } catch(error) { this.liveError=error.message||'No fue posible consultar las fuentes.'; }
+    finally { this.liveLoading=false; this.render(); }
+  }
+
+  async requestLiveSatelliteLayer() {
+    const map=this.liveMap;
+    if(!map)return;
+    const layer=this.liveSatelliteLayer;
+    const status=document.querySelector('#live-satellite-status');
+    this.liveSatelliteRequest?.abort();
+    this.liveSatelliteRequest=new AbortController();
+    if(this.liveSatelliteOverlay){map.removeLayer(this.liveSatelliteOverlay);this.liveSatelliteOverlay=null;}
+    if(layer==='base'){if(status)status.textContent='Mapa base local.';return;}
+    if(status)status.textContent='Consultando Copernicus…';
+    try {
+      const response=await fetch('/api/copernicus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({layer,width:1100,height:650}),signal:this.liveSatelliteRequest.signal});
+      if(!response.ok){const detail=await response.json().catch(()=>({}));throw new Error(detail.error||'No se pudo cargar esta capa.');}
+      const period=response.headers.get('X-Copernicus-Period')||'últimos 45 días';
+      const url=URL.createObjectURL(await response.blob());
+      if(map!==this.liveMap||this.liveSatelliteLayer!==layer){URL.revokeObjectURL(url);return;}
+      this.liveSatelliteOverlay=L.imageOverlay(url,[[-17.35,-70.85],[-14.75,-68.55]],{opacity:.78,interactive:false,alt:'Capa Copernicus sobre puntos ANA'}).addTo(map);
+      this.liveSatelliteOverlay.once('remove',()=>URL.revokeObjectURL(url));
+      if(status)status.textContent=`Imagen de una escena dentro de ${period}; la fecha de adquisición exacta aparece en la ficha de fuente.`;
+    } catch(error) { if(error.name!=='AbortError'&&status)status.textContent=error.message||'No se pudo consultar Copernicus.'; }
   }
 
   exportData(stationId) {

@@ -22,6 +22,8 @@ Para habilitar imágenes en Vercel, crea un OAuth client de Sentinel Hub en Cope
 
 Las credenciales solo se usan en la función de servidor `api/copernicus.js`; no se envían al navegador. Sin ellas, el mapa base y sus estaciones siguen funcionando y la capa satelital muestra el estado de configuración.
 
+El apartado **Escenario real · datos actuales** consulta meteorología modelada de Open-Meteo para las coordenadas de los 29 puntos y la última adquisición Sentinel-2 encontrada en el catálogo STAC. Muestra además el periodo histórico ANA (23 oct–6 nov 2013). Las fechas de Open-Meteo son horas válidas del modelo, no observaciones de sensores. El producto meteorológico gratuito de Open-Meteo es solo para uso no comercial; revisa sus [términos](https://open-meteo.com/en/terms) antes de usarlo en un producto comercial. Los boletines IMARPE, ALT, SENAMHI, OEFA y DAHITI aún no se presentan como conectados, ya que requieren integraciones o permisos específicos.
+
 ## Despliegue
 
 1. Importe este repositorio desde el panel de Vercel.
