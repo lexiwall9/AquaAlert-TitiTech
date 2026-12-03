@@ -7,7 +7,7 @@ export class AquaModel {
       route:'dashboard', query:'', stationFilter:'all', incidentFilter:'all',
       selectedStation:'', notifications:0, referenceOpen:false, mobileMenuOpen:false,
       historicalDataset:'all', historicalParameter:'all', historicalStatus:'all',
-      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', selectedRuleParameter:'ph', selectedStatsParameter:'ph', ruleThreshold:'8', customRules:[]
+      historicalReady:false, historicalError:'', scenario:'real', mapLayer:'ica', historicalPage:1, selectedRuleStation:'', selectedRuleParameter:'ph', selectedStatsParameter:'ph', ruleThreshold:'8', customRules:this.readSavedRules()
     };
     this.database = new AquaDatabase();
     this.historicalMetadata = null;
@@ -132,13 +132,28 @@ export class AquaModel {
     if (!definition || !this.stations.some(station=>Number.isFinite(station[parameter])) || !Number.isFinite(limit) || !['gt','lt'].includes(operator)) return false;
     const id=globalThis.crypto?.randomUUID?.()||`CUSTOM-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
     this.state.customRules=[...this.state.customRules,{id:`CUSTOM-${id}`,parameter,label:definition.label,unit:definition.unit,operator,threshold:limit,scope:'all'}];
+    this.persistSavedRules();
     this.buildAlerts();
     this.refreshPriorities();
     this.notify();
     return true;
   }
 
-  removeRule(id) { this.state.customRules=this.state.customRules.filter(rule=>rule.id!==id); this.buildAlerts(); this.refreshPriorities(); this.notify(); }
+  removeRule(id) { this.state.customRules=this.state.customRules.filter(rule=>rule.id!==id); this.persistSavedRules(); this.buildAlerts(); this.refreshPriorities(); this.notify(); }
+
+  readSavedRules() {
+    try {
+      const raw=globalThis.localStorage?.getItem('aquaalert-custom-rules-v1');
+      const stored=raw?JSON.parse(raw):[];
+      if(!Array.isArray(stored))return [];
+      return stored.filter(rule=>rule&&typeof rule.id==='string'&&typeof rule.parameter==='string'&&['gt','lt'].includes(rule.operator)&&Number.isFinite(Number(rule.threshold)))
+        .map(({id,parameter,label,unit,operator,threshold})=>({id,parameter,label:String(label||parameter),unit:String(unit||''),operator,threshold:Number(threshold),scope:'all'}));
+    } catch { return []; }
+  }
+
+  persistSavedRules() {
+    try { globalThis.localStorage?.setItem('aquaalert-custom-rules-v1',JSON.stringify(this.state.customRules)); } catch {}
+  }
 
   refreshPriorities() {
     this.stations=this.stations.map(station=>({ ...station, status:station.ica<50?'critical':station.ica<75?'regular':'good' }));
